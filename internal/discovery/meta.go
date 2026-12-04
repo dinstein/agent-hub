@@ -443,8 +443,7 @@ func (s *Surface) HandleSearch(raw json.RawMessage, guard *SearchGuard) (*mcp.Ca
 		return textResult(res.Escalation.Message), res
 	}
 	if len(res.Hits) == 0 {
-		return textResult("no tool matches this query; try other words or call " +
-			MetaStatus + " to see what is available"), res
+		return textResult(s.missReply()), res
 	}
 	body, err := json.Marshal(searchPayload{
 		Results:   res.Hits,

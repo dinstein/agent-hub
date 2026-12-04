@@ -1,0 +1,5 @@
+no tool matches this query. Do not call a tool only because its name sounds close to what you need. The tools visible to this session, by server — search again with words from these names:
+- fs (3): list_directory, read_file, write_file
+- git (3): commit, log, status
+- web (2): fetch_url, search_web
+call status for the count per server.

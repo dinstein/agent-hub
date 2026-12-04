@@ -189,6 +189,16 @@ full description, and the rest carry a 140-byte summary — a byte bound rather 
 what is defended is a token budget and only a byte bound also holds for CJK, with truncation landing on a
 rune boundary. The `lossy` flag is the pointer to "a describe round trip will tell you something new".
 
+**A miss names what exists, as search material** (`missReply`). A search that matches nothing used to
+answer one line pointing at `status`: a round trip that returns counts alone, while an agent told only
+"nothing matched" gives up or calls whatever it guessed. The reply now says not to call a tool only
+because its name sounds close, then lists each visible server with its tool count and as many **raw**
+tool names as fit — never exposed names, so nothing in it invites building a handle by hand. Servers come
+in sorted order, each given an equal share of the bytes still unspent (a short server's leftover passes
+on), names in `RawTool` order and then `and N more`; servers that do not fit at all are counted. The whole
+is at most `MissReplyMaxBytes` (2000), with the closing pointer to `status` always kept. Only visible tools
+are named — the set grouped mode already lists — and the query is never echoed.
+
 **`describe_tool`'s one error, no oracle.** Of the conceivable per-id errors — not found, invisible, not
 offered by this server — only `not_found` is emitted: distinguishing them would turn `describe_tool` into
 an oracle enumerating the part of the catalogue deliberately not shown. `fetch_result` follows the same
