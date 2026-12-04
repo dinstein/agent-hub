@@ -310,3 +310,26 @@ func TestPartialNameNeverEscalates(t *testing.T) {
 		t.Fatalf("hits = %v, want both, ranked as before", got)
 	}
 }
+
+// One query keying to one tool's exposed name and to another's raw name
+// names neither: both are listed, nothing is escalated to. Spelling a handle
+// exactly still names it.
+func TestNameKeyAcrossTiersStaysAmbiguous(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		tool("fs", "read_file", "Read a file."),
+		tool("read", "file", "Show a file record."),
+	}})
+	for _, q := range []string{"read file", "read_file"} {
+		last := searchN(t, s, q, EscalateAfter)
+		if last.Escalation.Fire {
+			t.Errorf("%q escalated to %s, but keys to two complete names", q, last.Escalation.Tool)
+		}
+		if got := hitNames(last.Hits); len(got) != 2 {
+			t.Errorf("%q: hits = %v, want both tools", q, got)
+		}
+	}
+	if last := searchN(t, s, "read__file", EscalateAfter); !last.Escalation.Fire ||
+		last.Escalation.Tool != "read__file" {
+		t.Fatalf("escalation = %+v, want the literal handle read__file", last.Escalation)
+	}
+}

@@ -147,10 +147,13 @@ same way (`nameKey`: case and separators ignored, so `fs__read_file`, `read_file
 all qualify). Matches sort ahead of every term match — a query equal to an exposed name byte for byte
 first, then exposed-name keys, then raw-name keys — whatever their scores. The literal tier exists
 because the key is not injective: `fs__read_file` and `fs__read__file` are two handles with one key,
-and the query spelling one exactly must not get the other. Otherwise: on terms alone `fs__read_file_metadata` can outscore the
-`fs__read_file` the query spelled out, and `about` is all stop word. A full-name match is scored on every
-token with no floor, and names its tool only when it is alone in its tier; two servers sharing a raw
-name are both listed and neither is escalated to.
+and the query spelling one exactly must not get the other. The tiers exist at all because on terms
+alone `fs__read_file_metadata` can outscore the `fs__read_file` the query spelled out, and `about` is all
+stop word. A full-name match is scored on every token with no floor. It names its tool only when it is
+the only such match: a literal match always is, while the two key tiers count together, because a
+query that keys to one tool's exposed name and to another's raw name (`read file` against `read__file`
+and `fs__read_file`) means two complete names. Two servers sharing a raw name are likewise both listed
+and neither is escalated to.
 
 **A candidate must clear two floors.** It matches at least two thirds of the content terms, rounded up
 (`coverageNeeded`: 1→1, 2→2, 3→2, 4→3); and unless it matches every one of them, at least one match is on
@@ -191,8 +194,8 @@ bigram, and lengthening only the end of a description turned a query for its ope
 33, past the threshold, so the score alone could not keep the promise above. Nor can an exact term in
 a name: `report` is a token of both `read_report` and `delete_report`, and their descriptions would
 decide which one the guard ordered called. `confidenceOf` hands SearchGuard the top score only when the
-query is that tool's complete name — a full-name match alone in its tier — and zero otherwise; partial
-name matches still rank as before. A spaceless piece never names either: all its bigrams lying in a
+query is that tool's complete name and no other's — a literal match, or the only key match, as above —
+and zero otherwise; partial name matches still rank as before. A spaceless piece never names either: all its bigrams lying in a
 name is a substring test, and `报告` lies in `读取报告` and `删除报告` alike. The reported score and the
 ranking are untouched; only the guard's evidence is narrowed, because an escalation turns a guess into
 an instruction. Failure direction: **fail-closed toward not escalating** — a missed escalation costs

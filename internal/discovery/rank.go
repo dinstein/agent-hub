@@ -314,8 +314,9 @@ const (
 // A full-name match is scored on every token of the query, stop words
 // included, with no floor, and is named only when it is the only match in
 // its tier: two servers sharing a raw name stay an ambiguity the agent
-// resolves, not one the tie-break resolves for it. Only full-name matches
-// are ever named.
+// resolves, not one the tie-break resolves for it — and the exposed-key and
+// raw-key tiers count as one for this, since both are the same query read
+// as a complete name. Only full-name matches are ever named.
 //
 // literal is the query with surrounding space trimmed, compared for
 // equality and not kept: the privacy rule on Query holds (query.go).
@@ -351,9 +352,17 @@ func (s *Surface) rank(q Query, literal string) []scored {
 	if len(out) == 0 {
 		out = weak
 	}
+	// A literal match is unique (exposed names are), and names its tool. The
+	// two key tiers name only together: a query that keys to one tool's
+	// exposed name and to another's raw name ("read file" against read__file
+	// and fs__read_file) is one query meaning two complete names.
+	keyed := inTier[tierExposed] + inTier[tierRaw]
 	for i := range out {
-		if out[i].tier < tierTerms {
-			out[i].named = inTier[out[i].tier] == 1
+		switch out[i].tier {
+		case tierLiteral:
+			out[i].named = inTier[tierLiteral] == 1
+		case tierExposed, tierRaw:
+			out[i].named = keyed == 1
 		}
 	}
 	slices.SortFunc(out, func(a, b scored) int {
