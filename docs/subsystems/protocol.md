@@ -109,7 +109,8 @@ and transport failure still propagate.
 **Modern errors keep the modern binding.** For `-32022`, the client reads the rejected
 revision and advertised alternatives from the JSON-RPC error, including in an HTTP 400 body.
 When a supported modern version is advertised for that request, retry once with a new
-request ID and keep the request's other data. Without a mutually supported modern version,
+request ID and keep the request's other data. Opening a listen stream uses the same bounded
+retry. Without a mutually supported modern version,
 surface the original rejection. A failed modern discovery retry is never used as evidence
 to run a legacy handshake. The other reserved modern errors propagate directly.
 

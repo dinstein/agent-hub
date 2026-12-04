@@ -203,6 +203,7 @@ func TestModernStdioDownstreamRefreshesFromSubscription(t *testing.T) {
 	raw := `{
 		"supportedVersions":["2026-07-28"],
 		"rules":[
+			{"method":"subscriptions/listen","call":1,"actions":[{"kind":"error","error":{"code":-32022,"message":"use an advertised version","data":{"requested":"2026-07-28","supported":["2026-07-28"]}}}]},
 			{"method":"subscriptions/listen","actions":[{"kind":"listen"},{"kind":"notify-instead"}]},
 			{"method":"tools/list","call":1,"actions":[{"kind":"respond"}]},
 			{"method":"tools/list","actions":[{"kind":"result","result":{"resultType":"complete","tools":[{"name":"new","inputSchema":{"type":"object"}}]}}]}

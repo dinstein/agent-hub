@@ -371,10 +371,10 @@ func (c *conn) OnListChanged(fn func(mask ChangeMask)) {
 	}
 	c.mu.Unlock()
 	if start {
-		// The write must not block attachment. The read loop correlates
-		// events and any completion; ordinary calls can proceed on the pipe.
+		// The listen request stays active independently of ordinary calls.
+		// Call also handles an explicit version rejection before a stream opens.
 		go func() {
-			_, _, _ = c.sendRequest(mcp.MethodSubscriptionsListen, mcp.SubscriptionsListenParams{
+			_, _ = c.Call(c.ctx, mcp.MethodSubscriptionsListen, mcp.SubscriptionsListenParams{
 				Notifications: mcp.SubscriptionFilter{ToolsListChanged: true},
 			})
 		}()

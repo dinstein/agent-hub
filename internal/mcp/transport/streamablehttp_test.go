@@ -623,6 +623,7 @@ func TestStreamableHTTPNotificationStream(t *testing.T) {
 // stream's did — including reconnecting when the stream ends.
 func TestStreamableHTTP2026SubscriptionsListen(t *testing.T) {
 	listens := make(chan mcp.SubscriptionsListenParams, 4)
+	var rejected atomic.Bool
 	fs := newFakeServer(t, func(w http.ResponseWriter, r *http.Request) {
 		m := readRequestRPC(t, r)
 		switch m.Method {
@@ -633,6 +634,13 @@ func TestStreamableHTTP2026SubscriptionsListen(t *testing.T) {
 			})
 			writeJSONRPC(t, w, mcp.NewResponse(m.ID, result))
 		case mcp.MethodSubscriptionsListen:
+			if rejected.CompareAndSwap(false, true) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(mcp.NewErrorResponse(m.ID,
+					mcp.NewUnsupportedVersionError(mcp.Version2026, []string{mcp.Version2026}, "choose a supported revision")))
+				return
+			}
 			if got := r.Header.Get(headerMcpMethod); got != mcp.MethodSubscriptionsListen {
 				t.Errorf("listen Mcp-Method = %q", got)
 			}
@@ -681,7 +689,12 @@ func TestStreamableHTTP2026SubscriptionsListen(t *testing.T) {
 		t.Fatalf("Handshake: %v", err)
 	}
 
-	p := <-listens
+	var p mcp.SubscriptionsListenParams
+	select {
+	case p = <-listens:
+	case <-time.After(5 * time.Second):
+		t.Fatal("listen never retried the version rejection")
+	}
 	if p.Meta == nil || p.Meta.ProtocolVersion != mcp.Version2026 {
 		t.Fatalf("listen _meta = %+v", p.Meta)
 	}

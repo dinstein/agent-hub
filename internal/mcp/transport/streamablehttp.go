@@ -786,7 +786,7 @@ func (t *streamableHTTP) streamLoop(open func() (*http.Response, bool, error)) {
 	}
 }
 
-// openListenStream performs one subscriptions/listen POST (MCP 2026-07-28):
+// openListenStream opens subscriptions/listen (MCP 2026-07-28):
 // the long-lived SSE answer replaces the legacy GET notification stream.
 // The stream's notifications dispatch by method name exactly like the GET
 // stream's did; the per-event subscriptionId in _meta is correlation data
@@ -797,14 +797,28 @@ func (t *streamableHTTP) streamLoop(open func() (*http.Response, bool, error)) {
 // the three list-changed types and nothing else. ResourceSubscriptions stays
 // nil rather than empty: this client subscribes to no individual resource,
 // and asking for none is not the same as asking for an empty set.
-func (t *streamableHTTP) openListenStream() (resp *http.Response, permanent bool, err error) {
+func (t *streamableHTTP) openListenStream() (*http.Response, bool, error) {
+	meta := t.currentMeta()
+	resp, permanent, err := t.openListenVersion(meta)
+	if err == nil || meta == nil || t.ctx.Err() != nil {
+		return resp, permanent, err
+	}
+	if version := modernRetryVersion(err, meta.ProtocolVersion); version != "" {
+		retry := *meta
+		retry.ProtocolVersion = version
+		return t.openListenVersion(&retry)
+	}
+	return resp, permanent, err
+}
+
+func (t *streamableHTTP) openListenVersion(meta *mcp.RequestMeta) (resp *http.Response, permanent bool, err error) {
 	params := mcp.SubscriptionsListenParams{
 		Notifications: mcp.SubscriptionFilter{
 			ToolsListChanged:     true,
 			PromptsListChanged:   true,
 			ResourcesListChanged: true,
 		},
-		Meta: t.currentMeta(),
+		Meta: meta,
 	}
 	raw, merr := json.Marshal(params)
 	if merr != nil {
