@@ -184,6 +184,11 @@ func (f *Flow) Login(ctx context.Context, req LoginRequest) (*LoginResult, error
 	if err := validateResponseIssuer(req.ResponseIssuer); err != nil {
 		return nil, withServer(err, req.ServerID)
 	}
+	if req.ClientMetadataURL != "" {
+		if err := validateClientMetadataURL(req.ClientMetadataURL); err != nil {
+			return nil, withServer(err, req.ServerID)
+		}
+	}
 	disc, err := f.discover(ctx, req)
 	if err != nil {
 		return nil, withServer(err, req.ServerID)
@@ -352,14 +357,11 @@ func (f *Flow) discoverMetadata(ctx context.Context, req LoginRequest) (*Discove
 	}
 }
 
-// register selects explicit, pre-registered, metadata URL and dynamic
-// credentials in that order. Reuse always stays within the discovered issuer.
+// register honors an explicit registrar or metadata URL before considering
+// saved credentials or DCR. Reuse always stays within the discovered issuer.
 func (f *Flow) register(ctx context.Context, req LoginRequest, md *AuthServerMetadata, prev *State, redirectURIs []string, grants []string) (*ClientCredentials, string, error) {
 	reg := req.Registrar
-	if reg == nil && prev != nil && prev.RegistrarKind == "preconfigured" && prev.ClientID != "" {
-		return &ClientCredentials{ClientID: prev.ClientID, ClientSecret: prev.ClientSecret}, prev.RegistrarKind, nil
-	}
-	if reg == nil && req.ClientMetadataURL != "" && md.ClientIDMetadataDocumentSupported {
+	if reg == nil && req.ClientMetadataURL != "" {
 		reg = NewClientIDMetadataRegistrar(req.ClientMetadataURL)
 	}
 	if reg == nil && prev != nil && strings.TrimSpace(prev.ClientID) != "" &&

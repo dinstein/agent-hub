@@ -197,7 +197,7 @@ func (r *dcrRegistrar) wrap(md *AuthServerMetadata, err error) error {
 	return e
 }
 
-// --- implementation 2: Client ID Metadata Documents (seam only) -----------
+// --- implementation 2: Client ID Metadata Documents -----------------------
 
 // clientIDMetadataRegistrar uses the document URL as the public client ID.
 // The operator publishes the document and the authorization server fetches it.
@@ -212,15 +212,22 @@ func NewClientIDMetadataRegistrar(documentURL string) ClientRegistrar {
 func (r *clientIDMetadataRegistrar) Kind() string { return "client_id_metadata_document" }
 
 func (r *clientIDMetadataRegistrar) Register(_ context.Context, md *AuthServerMetadata, _ RegistrationRequest) (*ClientCredentials, error) {
-	u, err := url.Parse(r.DocumentURL)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
-		u.Path == "" || u.Path == "/" || u.Fragment != "" {
-		return nil, newFlowError(ErrorTypeRegistration, fmt.Errorf("OAuth client metadata URL must be HTTPS with a non-root path"))
+	if err := validateClientMetadataURL(r.DocumentURL); err != nil {
+		return nil, err
 	}
 	if md == nil || !md.ClientIDMetadataDocumentSupported {
 		return nil, newFlowError(ErrorTypeRegistration, fmt.Errorf("authorization server does not advertise client ID metadata document support"))
 	}
 	return &ClientCredentials{ClientID: r.DocumentURL}, nil
+}
+
+func validateClientMetadataURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		u.Path == "" || u.Path == "/" || u.Fragment != "" {
+		return newFlowError(ErrorTypeRegistration, fmt.Errorf("OAuth client metadata URL must be HTTPS with a non-root path"))
+	}
+	return nil
 }
 
 // --- implementation 3: preconfigured client -------------------------------

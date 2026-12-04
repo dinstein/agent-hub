@@ -79,14 +79,15 @@ code or client secret passes through a `DiscoveryResult`.
 
 ### Client identity
 
-The login flow prefers issuer-bound pre-registration, then Client ID Metadata Documents
-when advertised, then DCR. It reuses registrations only for the issuer that supplied them.
+The login flow honors an explicit pre-registered client before an explicit Client ID Metadata
+Document (CIMD) URL. An explicit CIMD URL requires issuer support. Without an explicit choice,
+the flow reuses compatible issuer-bound credentials or uses DCR.
 
 | Shape | Supported | Mechanism |
 |---|---|---|
 | Operator pre-provisions a client | ✅ | `auth login --client-id ... --issuer ...` with `--client-secret-env` when required |
 | Client ID Metadata Document (CIMD) | ✅ | `auth login --client-metadata-url https://example.com/client.json` uses a document the authorization server can fetch |
-| RFC 7591 DCR | ✅ | `NewDCRRegistrar`, the fallback when no usable pre-registration or CIMD is available |
+| RFC 7591 DCR | ✅ | `NewDCRRegistrar`, the fallback when automatic selection has no reusable credentials |
 | Reuse of a registration | ✅ | Reuse the stored client identity only for the same authorization server issuer |
 
 For fixed registered callbacks, pass `--redirect-uri` with the exact URI accepted by the

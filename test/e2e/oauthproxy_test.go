@@ -132,13 +132,15 @@ func completeOAuthPaste(t *testing.T, env, args []string) e2eEnvelope {
 func TestOAuthLoginSelectsRegistrationMechanism(t *testing.T) {
 	const metadataURL = "https://client.example.test/agenthub.json"
 	for _, tc := range []struct {
-		name, clientID                  string
-		preconfigured, cimd, disableDCR bool
-		registrations                   int
+		name, clientID, documentURL, wantError string
+		preconfigured, cimd, disableDCR        bool
+		registrations                          int
 	}{
-		{name: "pre-registration beats CIMD", clientID: "operator-client", preconfigured: true, cimd: true, disableDCR: true},
-		{name: "CIMD without DCR", clientID: metadataURL, cimd: true, disableDCR: true},
-		{name: "DCR when CIMD is unavailable", clientID: "e2e-registered-client", registrations: 1},
+		{name: "explicit pre-registration beats CIMD", clientID: "operator-client", documentURL: metadataURL, preconfigured: true, cimd: true, disableDCR: true},
+		{name: "CIMD without DCR", clientID: metadataURL, documentURL: metadataURL, cimd: true, disableDCR: true},
+		{name: "automatic DCR", clientID: "e2e-registered-client", registrations: 1},
+		{name: "explicit CIMD with no issuer support", documentURL: metadataURL, wantError: "does not advertise client ID metadata document support"},
+		{name: "invalid explicit CIMD URL", documentURL: "http://client.example.test/agenthub.json", wantError: "OAuth client metadata URL must be HTTPS"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := vaultEnv(t.TempDir())
@@ -149,16 +151,33 @@ func TestOAuthLoginSelectsRegistrationMechanism(t *testing.T) {
 				opts.RequireResource = true
 			})
 			runAgenthubEnv(t, env, "", "server", "add", "identity", "--url", p.MCPURL(), "--local", "--json")
-			args := []string{"auth", "login", "identity", "--manual", "--allow-local", "--json",
-				"--client-metadata-url", metadataURL}
+			args := []string{"auth", "login", "identity", "--manual", "--allow-local", "--json"}
+			if tc.documentURL != "" {
+				args = append(args, "--client-metadata-url", tc.documentURL)
+			}
 			if tc.preconfigured {
 				args = append(args, "--client-id", tc.clientID, "--issuer", strings.TrimSuffix(p.MCPURL(), "/mcp"))
 			}
-			if got := completeOAuthPaste(t, env, args); !got.OK {
+			before := p.Counts()
+			got := completeOAuthPaste(t, env, args)
+			counts := p.Counts()
+			if tc.wantError != "" {
+				if got.OK || got.Error == nil || !strings.Contains(got.Error.Message, tc.wantError) {
+					t.Fatalf("expected %q, got %+v", tc.wantError, got.Error)
+				}
+				if counts.Registrations != before.Registrations || counts.TokenRequests != before.TokenRequests {
+					t.Fatalf("failed CIMD selection contacted registration or token endpoint: %+v", counts)
+				}
+				if tc.documentURL != metadataURL && counts.Challenges != before.Challenges {
+					t.Fatalf("invalid CIMD URL reached issuer discovery: %+v", counts)
+				}
+				return
+			}
+			if !got.OK {
 				t.Fatalf("login: %+v", got.Error)
 			}
-			if got := p.Counts(); got.Registrations != tc.registrations || got.TokenRequests != 1 {
-				t.Fatalf("unexpected registration or grant: %+v", got)
+			if counts.Registrations != tc.registrations || counts.TokenRequests != 1 {
+				t.Fatalf("unexpected registration or grant: %+v", counts)
 			}
 			runAgenthubEnv(t, env, "", "server", "test", "identity", "--tool", "echo", "--json")
 		})
