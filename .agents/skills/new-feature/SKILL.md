@@ -102,7 +102,7 @@ What `make ci` will not ask for:
 | If the subtask touched | Also do |
 |---|---|
 | A parser reading untrusted input | `make fuzz FUZZ=<target>` — `make ci` runs only the seed corpora |
-| A **new** fuzz target | All three places (the target, `FUZZ_TARGETS`, AGENTS.md's list); `test/buildrules` fails until they agree |
+| A **new** fuzz target | All four places (the target, `FUZZ_TARGETS`, the comment block above it, AGENTS.md's list); `test/buildrules` fails until they agree |
 | A package's invariants or failure directions | The matching [docs/subsystems/](../../../docs/subsystems/) file, same commit |
 | A package/command name, dependency direction, or frozen identifier | [docs/conventions.md](../../../docs/conventions.md), same commit |
 | A new `.md` under `docs/` | A `docs/zh-CN/` counterpart, or a `contributorOnlyDocs` entry with the reason |

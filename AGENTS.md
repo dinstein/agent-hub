@@ -139,9 +139,10 @@ landing rather than on every push:
   `FUZZ_TARGETS` carries each target's package, so the target name alone runs it.
   `make ci` runs only the seed corpora — keep `-fuzz` out of CI.
 
-  **Adding a target means editing three places** — the target, its `FUZZ_TARGETS` entry, and the list
-  above — and `test/buildrules` fails until all three agree. The omission is otherwise invisible:
-  `make ci` still runs the seed corpus, so it looks covered while `make fuzz` never reaches it.
+  **Adding a target means editing four places** — the target, its `FUZZ_TARGETS` entry, the
+  Makefile comment block above that entry, and the list in this section — and `test/buildrules`
+  fails until all four agree. The omission is otherwise invisible: `make ci` still runs the seed
+  corpus, so it looks covered while `make fuzz` never reaches it.
 
 ## Reference implementations: read, never copy
 

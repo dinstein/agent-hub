@@ -113,7 +113,7 @@ E2E_XDG ?= /tmp/fake-xdg-e2e
 #
 #   FuzzParseMessage      downstream JSON-RPC frames
 #   FuzzSSEScanner        remote SSE streams — a hand-written line scanner,
-#                         the least trustworthy of the nine
+#                         the least trustworthy of them
 #   FuzzScanAuthParam     remote WWW-Authenticate, hand-written index scanning
 #   FuzzEncodeJSON        downstream tool results, on the response path
 #   FuzzScanTOMLServers   another application's config file, hand-written
