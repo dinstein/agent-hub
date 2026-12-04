@@ -5,23 +5,23 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/dinstein/agent-hub/internal/mcp"
 )
 
 // initializeLegacy performs the ≤ 2025-11-25 MCP handshake over an
-// already-connected transport: it sends initialize declaring
-// mcp.ProtocolVersion, validates the server's protocolVersion against
-// mcp.SupportedVersions (downgrade accepted, anything else is a typed
+// already-connected transport: it proposes a legacy version and validates
+// the server's protocolVersion against the supported legacy versions (downgrade accepted, anything else is a typed
 // failure satisfying errors.Is(err, mcp.ErrUnsupportedVersion)), and on
 // success sends the notifications/initialized notification.
 //
 // Handshake is the entry point; it lands here when the server does not
 // speak 2026-07-28. The returned InitializeResult carries the negotiated
 // (server) version in ProtocolVersion.
-func initializeLegacy(ctx context.Context, t Transport, clientInfo mcp.Implementation) (*mcp.InitializeResult, error) {
+func initializeLegacy(ctx context.Context, t Transport, clientInfo mcp.Implementation, version string) (*mcp.InitializeResult, error) {
 	params := mcp.InitializeParams{
-		ProtocolVersion: mcp.ProtocolVersion,
+		ProtocolVersion: version,
 		Capabilities: mcp.ClientCapabilities{
 			// DEPRECATED-UPSTREAM(roots, earliest-removal: 2027-07-28)
 			Roots: &mcp.RootsCapability{ListChanged: true},
@@ -38,6 +38,9 @@ func initializeLegacy(ctx context.Context, t Transport, clientInfo mcp.Implement
 	}
 	if _, err := mcp.NegotiateVersion(res.ProtocolVersion); err != nil {
 		return nil, &Error{Class: ClassFatal, Err: err}
+	}
+	if res.ProtocolVersion == mcp.Version2026 {
+		return nil, &Error{Class: ClassFatal, Err: fmt.Errorf("%w: initialize returned stateless version %q", mcp.ErrUnsupportedVersion, res.ProtocolVersion)}
 	}
 	if err := t.Notify(ctx, mcp.NotificationInitialized, nil); err != nil {
 		return nil, err
@@ -120,7 +123,7 @@ func Handshake(ctx context.Context, t Transport, clientInfo mcp.Implementation) 
 	dres, err := Discover(ctx, t, clientInfo)
 	if err != nil {
 		if discoverFallback(err) {
-			return handshakeLegacy(ctx, t, clientInfo)
+			return handshakeLegacy(ctx, t, clientInfo, mcp.ProtocolVersion)
 		}
 		return nil, err
 	}
@@ -129,7 +132,14 @@ func Handshake(ctx context.Context, t Transport, clientInfo mcp.Implementation) 
 		return nil, &Error{Class: ClassFatal, Err: err}
 	}
 	if v != mcp.Version2026 {
-		return handshakeLegacy(ctx, t, clientInfo)
+		return handshakeLegacy(ctx, t, clientInfo, v)
+	}
+	if _, legacySSE := t.(*httpSSE); legacySSE {
+		for _, legacy := range mcp.SupportedVersions {
+			if legacy != mcp.Version2026 && slices.Contains(dres.SupportedVersions, legacy) {
+				return handshakeLegacy(ctx, t, clientInfo, legacy)
+			}
+		}
 	}
 	s, ok := t.(negotiatedSetter)
 	if !ok {
@@ -150,8 +160,8 @@ func Handshake(ctx context.Context, t Transport, clientInfo mcp.Implementation) 
 }
 
 // handshakeLegacy adapts the initializeLegacy result to a HandshakeResult.
-func handshakeLegacy(ctx context.Context, t Transport, clientInfo mcp.Implementation) (*HandshakeResult, error) {
-	res, err := initializeLegacy(ctx, t, clientInfo)
+func handshakeLegacy(ctx context.Context, t Transport, clientInfo mcp.Implementation, version string) (*HandshakeResult, error) {
+	res, err := initializeLegacy(ctx, t, clientInfo, version)
 	if err != nil {
 		return nil, err
 	}

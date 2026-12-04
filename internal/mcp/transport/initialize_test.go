@@ -50,7 +50,7 @@ func TestInitializeNegotiation(t *testing.T) {
 				gotInitialized <- ok && n.Method == mcp.NotificationInitialized
 			}()
 
-			res, err := initializeLegacy(testCtx(t), c, mcp.Implementation{Name: "agenthub", Version: "test"})
+			res, err := initializeLegacy(testCtx(t), c, mcp.Implementation{Name: "agenthub", Version: "test"}, mcp.ProtocolVersion)
 
 			ip := <-serverSaw
 			if ip.ProtocolVersion != mcp.ProtocolVersion {
@@ -299,7 +299,7 @@ func TestInitializeMalformedResult(t *testing.T) {
 		req := p.nextRequest()
 		p.writeFrame(mcp.NewResponse(req.ID, json.RawMessage(`"not an object"`)))
 	}()
-	_, err := initializeLegacy(testCtx(t), c, mcp.Implementation{Name: "x", Version: "1"})
+	_, err := initializeLegacy(testCtx(t), c, mcp.Implementation{Name: "x", Version: "1"}, mcp.ProtocolVersion)
 	var te *Error
 	if !errors.As(err, &te) || te.Class != ClassFatal {
 		t.Fatalf("err = %v, want ClassFatal decode failure", err)

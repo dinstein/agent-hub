@@ -96,7 +96,7 @@ func TestStreamableHTTPSingleJSONResponse(t *testing.T) {
 	tr := dialStreamable(t, HTTPConfig{URL: fs.URL + "/mcp"})
 
 	// Version negotiation goes through the shared initialize.go path.
-	res, err := initializeLegacy(testCtx(t), tr, mcp.Implementation{Name: "agenthub", Version: "test"})
+	res, err := initializeLegacy(testCtx(t), tr, mcp.Implementation{Name: "agenthub", Version: "test"}, mcp.ProtocolVersion)
 	if err != nil {
 		t.Fatalf("Initialize: %v", err)
 	}

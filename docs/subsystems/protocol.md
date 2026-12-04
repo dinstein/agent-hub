@@ -90,7 +90,11 @@ variant of stdio and containerization is expressed by the registry's `runtime` f
 
 `Handshake` tries `server/discover` first. A 2026-07-28 server answers it and `NegotiateHighest` picks
 the version; anything that negotiates ≤ 2025-11-25 falls through to `initialize`, because those
-versions need the stateful handshake however the version was learned.
+versions need the stateful handshake however the version was learned. On legacy HTTP+SSE, prefer
+the newest mutually supported legacy revision advertised by discovery and propose it in
+`initialize`. If discovery only offers a mutually supported modern revision, add per-request
+`_meta` on the message POSTs and keep receiving replies over the original GET stream. This
+compatibility path applies to servers retaining the legacy wire binding.
 
 **`discoverFallback` is deliberately narrow**: only a JSON-RPC error reply, or a `ClassFatal` HTTP 4xx
 (a 2025-11-25 streamable-http server rejects an unknown pre-session POST with 400 rather than a
