@@ -216,7 +216,8 @@ answer one line pointing at `status`: a round trip that returns counts alone, wh
 because its name sounds close, then lists each visible server with its tool count and as many **raw**
 tool names as fit — never exposed names, so nothing in it invites building a handle by hand. Servers come
 in sorted order, each given an equal share of the bytes still unspent (a short server's leftover passes
-on), names in `RawTool` order and then `and N more`; servers that do not fit at all are counted. The whole
+on), names in `RawTool` order and then `and N more`; a server whose line does not fit is skipped and
+counted at the end, so one long id sorting first cannot hide every server after it. The whole
 is at most `MissReplyMaxBytes` (2000), with the closing pointer to `status` always kept. Only visible tools
 are named — the set grouped mode already lists — and the query is never echoed.
 

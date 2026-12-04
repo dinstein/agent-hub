@@ -33,7 +33,10 @@ const (
 // Layout is deterministic: servers in sorted order, each given an equal share
 // of the bytes still unspent, so a short server's leftover passes to the
 // ones after it; within a server, names in RawTool order until the share is
-// spent, then "and N more". Servers that do not fit at all are counted.
+// spent, then "and N more". A server whose line does not fit even its own
+// prefix is skipped, not the end of the listing — one long id sorting first
+// must not hide every short one after it — and the skipped are counted at
+// the end.
 func (s *Surface) missReply() string {
 	if len(s.serverIDs) == 0 {
 		return "no tool matches this query, and no server is visible to this session."
@@ -41,15 +44,23 @@ func (s *Surface) missReply() string {
 	var b strings.Builder
 	b.WriteString(missHead)
 	remaining := MissReplyMaxBytes - len(missHead) - missTailReserve
+	omitted := 0
 	for i, id := range s.serverIDs {
 		share := remaining / (len(s.serverIDs) - i)
 		line, ok := missLine(id, s.byServer[id], share)
 		if !ok {
-			b.WriteString("and " + itoa(len(s.serverIDs)-i) + " more servers.\n")
-			break
+			omitted++
+			continue
 		}
 		b.WriteString(line)
 		remaining -= len(line)
+	}
+	switch omitted {
+	case 0:
+	case 1:
+		b.WriteString("and 1 more server.\n")
+	default:
+		b.WriteString("and " + itoa(omitted) + " more servers.\n")
 	}
 	b.WriteString(missTail)
 	return b.String()

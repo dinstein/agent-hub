@@ -67,3 +67,23 @@ func TestMissReplyNamesRawTools(t *testing.T) {
 		t.Fatalf("no visible server, yet the reply lists one: %q", empty)
 	}
 }
+
+// One server whose line cannot fit its share is skipped, and the servers
+// after it are still listed.
+func TestMissReplySkipsAnOversizedLine(t *testing.T) {
+	var tools []Tool
+	tools = append(tools, tool("a"+strings.Repeat("x", 61), "run", "x"))
+	for sv := range 31 {
+		tools = append(tools, tool("s"+itoa(sv), "run", "x"))
+	}
+	got := New(Options{Mode: ModeLazy, Tools: tools}).missReply()
+	if n := strings.Count(got, "\n- s"); n != 31 {
+		t.Fatalf("listed %d of the 31 short servers:\n%s", n, got)
+	}
+	if !strings.Contains(got, "and 1 more server.\n") {
+		t.Fatalf("the skipped server was not counted:\n%s", got)
+	}
+	if len(got) > MissReplyMaxBytes {
+		t.Fatalf("reply is %d bytes, over the bound", len(got))
+	}
+}
