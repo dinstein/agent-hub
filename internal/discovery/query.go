@@ -49,8 +49,43 @@ func newError(code, msg string) *Error { return &Error{Code: code, Message: msg}
 // nothing downstream of validation may reach it.
 type Query struct {
 	Tokens []string // lowercased, in query order, duplicates removed
+	Terms  []string // Tokens without stop words: what the ranker matches
 	Bytes  int      // raw byte length
 	Words  int      // token count BEFORE deduplication
+}
+
+// stopWords are English function words an agent writes when it phrases a
+// query as a sentence ("take a screenshot of the page"). They name no tool,
+// yet nearly every description contains them, so matching them made every
+// sentence-shaped query hit most of the catalogue — and, summed across three
+// of them, cleared ConfidenceThreshold with no content word matched at all.
+//
+// The list is deliberately short and closed: only words that cannot be the
+// point of a query. "list", "get", "all" and "new" stay out because each is a
+// real verb or qualifier in some tool's name.
+var stopWords = map[string]bool{
+	"a": true, "an": true, "the": true,
+	"to": true, "of": true, "for": true, "in": true, "on": true, "at": true,
+	"by": true, "with": true, "from": true, "into": true, "about": true, "as": true,
+	"and": true, "or": true,
+	"i": true, "me": true, "my": true, "we": true, "our": true, "you": true, "your": true,
+	"it": true, "its": true, "this": true, "that": true, "these": true, "those": true,
+	"is": true, "are": true, "be": true, "do": true, "does": true,
+	"please": true, "can": true, "could": true, "would": true, "should": true,
+	"want": true, "need": true, "some": true, "tool": true, "tools": true,
+}
+
+// contentTerms drops stop words, preserving order. A query made only of stop
+// words yields no terms and therefore matches nothing: reporting "no tool
+// matches" is honest, ranking the catalogue by "the" is not.
+func contentTerms(tokens []string) []string {
+	out := make([]string, 0, len(tokens))
+	for _, t := range tokens {
+		if !stopWords[t] {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // Validate parses and bounds-checks a raw query.
@@ -80,14 +115,15 @@ func Validate(raw string) (Query, error) {
 		// a query. Same code as empty — one recovery instruction, not two.
 		return Query{}, newError(CodeQueryEmpty, "query must not be empty")
 	}
+	q.Terms = contentTerms(q.Tokens)
 	return q, nil
 }
 
-// tokenize lowercases and splits on every non-alphanumeric rune. This is
-// the whole of the "minimal stemming" ruling (keeps the
-// existing lexical ranker): lowercase + split, no suffix stripping, no
-// synonym table. Prefix weighting in the scorer covers the plural/verb-form
-// cases a stemmer would, without a language-specific table to get wrong.
+// tokenize lowercases and splits on every non-alphanumeric rune. Tokens are
+// kept whole here; inflection is the ranker's business (stem in rank.go),
+// applied to both sides at match time, so the trace's word count and the
+// validation limits measure what the agent actually wrote. There is no
+// synonym table.
 //
 // limit caps the number of tokens produced (0 = unlimited); callers pass
 // limit+1 when they only need to know that a bound was exceeded.

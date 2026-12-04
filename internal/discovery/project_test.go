@@ -211,7 +211,9 @@ func TestHostileDescriptionStaysWellFormed(t *testing.T) {
 		t.Fatal("group listing produced malformed JSON")
 	}
 	lazy := New(Options{Mode: ModeLazy, Tools: s.Tools()})
-	out, _ := lazy.HandleSearch(json.RawMessage(`{"query":"widget gadget"}`), nil)
+	// "said" is in both descriptions, so the reply carries a full description
+	// (rank 1) and a summary (rank 2): both escaping paths.
+	out, _ := lazy.HandleSearch(json.RawMessage(`{"query":"said"}`), nil)
 	if !json.Valid(out.Content) || !json.Valid(out.StructuredContent) {
 		t.Fatal("search reply produced malformed JSON")
 	}

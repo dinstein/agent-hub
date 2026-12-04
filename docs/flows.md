@@ -104,7 +104,8 @@ string-based recovery out of reach anyway.
 
 **SearchGuard catches an agent going in circles.** Three consecutive searches with the same top result
 collapse the response to one imperative hint. Any non-search action resets the counter, and
-low-confidence hits do not escalate.
+low-confidence hits do not escalate — a hit is confident only when the query named the tool exactly, so
+however high descriptions alone push a score, they cannot make the guard order a call.
 
 **Cursor sequence numbers are guessable, so owner validation is the whole isolation.** A miss, an
 unauthorised access, an expired cursor and a malformed one return byte-for-byte identical copy. A

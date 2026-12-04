@@ -42,8 +42,10 @@ func TestTraceNeverCarriesQueryText(t *testing.T) {
 // The trace's measurements and result list are exact.
 func TestTraceContents(t *testing.T) {
 	s := New(Options{Mode: ModeLazy, Tools: corpus()})
-	const q = "read file now"
-	_, res := s.HandleSearch(json.RawMessage(`{"query":"read file now","limit":1}`), nil)
+	// Two tools match two of the three words each (read_file: file, disk;
+	// write_file: file, text), so limit 1 truncates.
+	const q = "file disk text"
+	_, res := s.HandleSearch(json.RawMessage(`{"query":"file disk text","limit":1}`), nil)
 
 	if res.Trace.QueryBytes != len(q) {
 		t.Errorf("QueryBytes = %d, want %d", res.Trace.QueryBytes, len(q))

@@ -117,18 +117,20 @@ func decodeToolRowsFromCLI(t *testing.T, args ...string) []ToolRow {
 func TestToolLsSearchGolden(t *testing.T) {
 	seedCatalog(t)
 
-	code, out, stderr := runCLI(t, "", "server", "tool", "ls", "--search", "read file")
+	// write_file matches two of the three words (file on its name, disk in its
+	// description), which clears the two-thirds floor; read_file matches all.
+	code, out, stderr := runCLI(t, "", "server", "tool", "ls", "--search", "read file disk")
 	if code != ExitOK {
 		t.Fatalf("exit = %d, stderr: %s", code, stderr)
 	}
 	const want = "RANK  SCORE  NAME            SERVER  TOOL        DESCRIPTION\n" +
-		"1     82     fs__read_file   fs      read_file   Read a file from disk and return its contents.\n" +
-		"2     41     fs__write_file  fs      write_file  Write a file to disk.\n"
+		"1     93     fs__read_file   fs      read_file   Read a file from disk and return its contents.\n" +
+		"2     52     fs__write_file  fs      write_file  Write a file to disk.\n"
 	if out != want {
 		t.Errorf("tool ls --search =\n%q\nwant\n%q", out, want)
 	}
 
-	rows := decodeToolRowsFromCLI(t, "server", "tool", "ls", "--search", "read file", "--json")
+	rows := decodeToolRowsFromCLI(t, "server", "tool", "ls", "--search", "read file disk", "--json")
 	if len(rows) != 2 || rows[0].Rank != 1 || rows[0].Name != "fs__read_file" || rows[0].Score <= rows[1].Score {
 		t.Fatalf("search rows = %+v", rows)
 	}

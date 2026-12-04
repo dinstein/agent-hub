@@ -135,6 +135,33 @@ is calibrated so "confident" means "the query literally names this tool": an exa
 scores 35, a description-only exact match 11, a name-prefix-only match 15. Zero-scoring candidates are
 discarded.
 
+**What is matched is the query's content terms, not its every word.** A closed list of English stop
+words (`a`, `the`, `of`, `to`, `my`, `please`, `tool` …) is dropped before ranking; a query made only of
+them matches nothing. Verbs and qualifiers that some tool's name uses — `list`, `get`, `all`, `new` —
+are deliberately not on it. Sentence-shaped queries are what agents actually write, and before the list
+`take a screenshot of the page` matched every tool whose description held `the`, `of` or `a`.
+
+**A candidate must clear two floors.** It matches at least two thirds of the content terms, rounded up
+(`coverageNeeded`: 1→1, 2→2, 3→2, 4→3); and unless it matches every one of them, at least one match is on
+its tool name or server id. A tool the query reaches only partly, and only through its description, does
+something else. Without the floors any one shared word qualified, so a four-word query returned a
+quarter of the catalogue and put an unrelated tool first whenever that one word sat in its name.
+
+**Inflection is matched by `stem`, a one-suffix stripper, not a stemmer.** It removes the longest of a
+fixed list (`-ations`, `-ation`, `-ating`, `-ated`, `-ates`, `-ings`, `-ions`, `-ate`, `-ing`, `-ion`,
+`-ers`, `-es`, `-ed`, `-er`, `-s`, `-e`) that leaves at least four bytes, so `searching`/`search`,
+`generation`/`generate` and `files`/`file` meet. Prefix matching alone covered only the query being the
+shorter word, and with a coverage floor in force `searching the web` found nothing. The stripper errs
+toward merging (`state` and `station` both reduce to `stat`), which is why a stem match scores as a prefix
+match and never names a tool. Non-ASCII tokens are not stemmed.
+
+**Confidence needs an exact tool-name match, not only a score.** Three description-only exact matches
+sum to 33, past the threshold, so the score alone could not keep the promise above. `confidenceOf` hands
+SearchGuard the top score only when some term equalled a token of the tool's name, and zero otherwise.
+The reported score and the ranking are untouched; only the guard's evidence is narrowed, because an
+escalation turns a guess into an instruction. Failure direction: **fail-closed toward not escalating** —
+a missed escalation costs the agent one more search, a wrong one sends it to the wrong tool.
+
 **Query validation and privacy.** `MaxQueryBytes` 512, `MaxQueryWords` 64, `MaxDescriptionTokens` 256 on
 the index side, so a malicious server cannot make every search expensive with a megabyte-long
 description. Check order is fixed — empty, bytes, words — so a query violating two limits always reports

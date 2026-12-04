@@ -36,8 +36,20 @@ const (
 	// exact match scores 11 and a bare name-prefix match 15. So "confident"
 	// means "the query literally named the tool". SearchGuard refuses to
 	// escalate below this line (docs/flows.md: low confidence does not escalate).
+	//
+	// The score alone cannot keep that promise: three description-only exact
+	// matches sum to 33. So the line is crossed only by a candidate with an
+	// exact token match in its tool NAME (scored.named); any other top result
+	// reaches the guard as zero (confidenceOf).
 	ConfidenceThreshold = 30
 )
+
+// coverageNeeded is the precision floor: how many of n query terms a tool
+// must match to be a candidate at all — two thirds, rounded up (1→1, 2→2,
+// 3→2, 4→3). Before it, any single term qualified, so a four-word query
+// returned every tool that shared one word with it and ranked an unrelated
+// tool first whenever that word happened to sit in its name.
+func coverageNeeded(n int) int { return (2*n + 2) / 3 }
 
 // toolIndex is the per-tool token index, built once per Surface.
 type toolIndex struct {
@@ -46,22 +58,25 @@ type toolIndex struct {
 	desc   tokenSet
 }
 
-// tokenSet holds a field's tokens twice: a set for exact lookup and a
-// sorted, deduplicated slice for prefix scanning. Sorting makes the prefix
-// scan short-circuit and, more importantly, makes it order-independent.
+// tokenSet holds a field's tokens three ways: a set for exact lookup, a
+// sorted, deduplicated slice for prefix scanning, and the set of their stems.
+// Sorting makes the prefix scan short-circuit and, more importantly, makes it
+// order-independent.
 type tokenSet struct {
 	set    map[string]bool
 	sorted []string
+	stems  map[string]bool
 }
 
 func newTokenSet(tokens []string) tokenSet {
-	ts := tokenSet{set: make(map[string]bool, len(tokens))}
+	ts := tokenSet{set: make(map[string]bool, len(tokens)), stems: make(map[string]bool, len(tokens))}
 	for _, t := range tokens {
 		if ts.set[t] {
 			continue
 		}
 		ts.set[t] = true
 		ts.sorted = append(ts.sorted, t)
+		ts.stems[stem(t)] = true
 	}
 	slices.Sort(ts.sorted)
 	return ts
@@ -69,6 +84,45 @@ func newTokenSet(tokens []string) tokenSet {
 
 // hasExact reports token equality.
 func (ts tokenSet) hasExact(tok string) bool { return ts.set[tok] }
+
+// hasStem reports that tok and some indexed token reduce to the same stem.
+func (ts tokenSet) hasStem(tok string) bool { return ts.stems[stem(tok)] }
+
+// stemSuffixes are tried longest first; the first whose removal leaves at
+// least minStemLen bytes is removed, and only that one.
+var stemSuffixes = []string{
+	"ations", "ation", "ating", "ated", "ates", "ings", "ions",
+	"ate", "ing", "ion", "ers", "es", "ed", "er", "s", "e",
+}
+
+// minStemLen keeps short words whole: "uses" must not become "us", and
+// "file" / "files" meet at "file" because "fil" is too short to be a stem.
+const minStemLen = 4
+
+// stem strips one English inflection or -ate/-ation suffix, so that the
+// forms an agent writes meet the forms a description uses: searching and
+// search, generation and generate, creates and creation, files and file.
+// Prefix matching covers only the case where the query is the shorter word;
+// with a coverage floor in force, "searching the web" finding nothing because
+// searching is not a prefix of search was the cost of having no stems at all.
+//
+// It is a stripper, not a stemmer, and errs toward merging: state and station
+// both reduce to "stat". That is why a stem match scores as a prefix match
+// (weak) and never counts as naming a tool (confidenceOf). Non-ASCII tokens
+// are returned whole.
+func stem(tok string) string {
+	for i := 0; i < len(tok); i++ {
+		if tok[i] >= 0x80 {
+			return tok
+		}
+	}
+	for _, suf := range stemSuffixes {
+		if strings.HasSuffix(tok, suf) && len(tok)-len(suf) >= minStemLen {
+			return tok[:len(tok)-len(suf)]
+		}
+	}
+	return tok
+}
 
 // hasPrefix reports whether any indexed token starts with tok. Binary
 // search finds the first candidate; only the run of tokens sharing the
@@ -103,33 +157,58 @@ func (s *Surface) buildIndex() {
 	}
 }
 
-// scoreTool scores one indexed tool against the validated query tokens.
-// Per query token, each field contributes at most once (exact beats prefix
-// within a field, fields sum across each other) — occurrence counts are
-// ignored, so padding a description with repetitions buys nothing.
-func scoreTool(idx toolIndex, tokens []string) int {
-	score, matched := 0, 0
-	for _, tok := range tokens {
-		part := 0
-		part += fieldScore(idx.name, tok, weightName)
-		part += fieldScore(idx.server, tok, weightServer)
-		part += fieldScore(idx.desc, tok, weightDesc)
-		if part > 0 {
-			matched++
-			score += part
+// scoreTool scores one indexed tool against the query's content terms.
+// Per term, each field contributes at most once (exact beats prefix within a
+// field, fields sum across each other) — occurrence counts are ignored, so
+// padding a description with repetitions buys nothing.
+//
+// Two floors decide candidacy before any score is returned: the tool must
+// match coverageNeeded(len(terms)) of the terms, and unless it matches every
+// one of them, at least one match must be in its name or its server id. A
+// tool the query reaches only through its description, and only in part, is
+// a tool that does something else.
+//
+// named reports an EXACT term match in the tool name — the only evidence
+// confidenceOf accepts.
+func scoreTool(idx toolIndex, terms []string) (score int, named bool) {
+	matched, onName := 0, false
+	for _, tok := range terms {
+		n := fieldScore(idx.name, tok, weightName)
+		sv := fieldScore(idx.server, tok, weightServer)
+		part := n + sv + fieldScore(idx.desc, tok, weightDesc)
+		if part == 0 {
+			continue
 		}
+		matched++
+		score += part
+		onName = onName || n > 0 || sv > 0
+		named = named || n == weightName*exactFactor
 	}
-	if matched == 0 {
+	if matched == 0 || matched < coverageNeeded(len(terms)) {
+		return 0, false
+	}
+	if matched < len(terms) && !onName {
+		return 0, false
+	}
+	return score + matched*coverageBonus, named
+}
+
+// confidenceOf is the score SearchGuard judges a top result by: its own
+// score when the query named the tool exactly, zero otherwise. Ranking and
+// the reported score are untouched; only the guard's evidence is narrowed,
+// because an escalation turns a guess into an instruction.
+func confidenceOf(c scored) int {
+	if !c.named {
 		return 0
 	}
-	return score + matched*coverageBonus
+	return c.score
 }
 
 func fieldScore(ts tokenSet, tok string, weight int) int {
 	switch {
 	case ts.hasExact(tok):
 		return weight * exactFactor
-	case ts.hasPrefix(tok):
+	case ts.hasPrefix(tok), ts.hasStem(tok):
 		return weight * prefixFactor
 	default:
 		return 0
@@ -140,6 +219,7 @@ func fieldScore(ts tokenSet, tok string, weight int) int {
 type scored struct {
 	tool  Tool
 	score int
+	named bool // an exact term match in the tool name (confidenceOf)
 }
 
 // rank scores every visible tool and returns the matches in the frozen
@@ -150,8 +230,8 @@ type scored struct {
 func (s *Surface) rank(q Query) []scored {
 	out := make([]scored, 0, 8)
 	for i, t := range s.tools {
-		if sc := scoreTool(s.index[i], q.Tokens); sc > 0 {
-			out = append(out, scored{tool: t, score: sc})
+		if sc, named := scoreTool(s.index[i], q.Terms); sc > 0 {
+			out = append(out, scored{tool: t, score: sc, named: named})
 		}
 	}
 	slices.SortFunc(out, func(a, b scored) int {
