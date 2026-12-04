@@ -48,49 +48,17 @@ func (r *replyRecorder) written(t *testing.T) []any {
 	}
 }
 
-// TestUnsubscribedSessionsKeepGettingNotifications is the deviation, pinned.
-//
-// A conformant 2026-07-28 server sends nothing a client did not subscribe to.
-// This one does, and the reason is in subscriptions.go: withholding leaves a
-// client that never calls subscriptions/listen holding a tool set that can go
-// stale forever with nothing saying so — the exact failure the HTTP face grew
-// a stream to remove. If this test is ever changed, that argument is what has
-// to be answered.
-func TestUnsubscribedSessionsKeepGettingNotifications(t *testing.T) {
+func TestUnsubscribedStdioNotificationsFollowTheProtocolEra(t *testing.T) {
 	t.Parallel()
-	for _, stateless := range []bool{false, true} {
-		g := &gateway{stateless: stateless}
-		if !g.mayNotify(mcp.NotificationToolsListChanged) {
-			t.Errorf("stateless=%v: an unsubscribed session was refused tools/list_changed; "+
-				"it would hold a stale tool set with nothing saying so", stateless)
-		}
+	g := newReplyRecorder(t)
+	g.notifyToolsChanged()
+	if out := g.written(t); len(out) != 0 {
+		t.Fatalf("modern stdio without a subscription received %v", out)
 	}
-}
-
-// TestSubscribingNarrowsToTheFilter: once a client uses the mechanism, the
-// filter is honoured exactly — 2026-07-28's MUST NOT, for anyone who asks.
-func TestSubscribingNarrowsToTheFilter(t *testing.T) {
-	t.Parallel()
-	g := &gateway{stateless: true}
-	g.subscribed = &mcp.SubscriptionFilter{PromptsListChanged: true}
-
-	if g.mayNotify(mcp.NotificationToolsListChanged) {
-		t.Error("tools/list_changed was allowed to a session that subscribed to prompts only")
-	}
-	if !g.mayNotify(mcp.NotificationPromptsListChanged) {
-		t.Error("prompts/list_changed was refused to a session that subscribed to it")
-	}
-}
-
-// TestMayNotifyIsAnAllowList: an unknown method is refused, so a notification
-// type added later cannot leak to a client that narrowed.
-func TestMayNotifyIsAnAllowList(t *testing.T) {
-	t.Parallel()
-	g := &gateway{stateless: true}
-	g.subscribed = &mcp.SubscriptionFilter{ToolsListChanged: true}
-
-	if g.mayNotify("some/future/notification") {
-		t.Error("an unknown method passed the filter; it must be an allow list, not a deny list")
+	g.stateless = false
+	g.notifyToolsChanged()
+	if out := g.written(t); len(out) != 1 {
+		t.Fatalf("legacy stdio received %d notifications, want one", len(out))
 	}
 }
 
@@ -118,59 +86,43 @@ func TestHonouredFilterDropsWhatNothingProduces(t *testing.T) {
 	}
 }
 
-// TestListenAcknowledgesBeforeItAnswers pins the order and the shape on the
-// stdio face: the acknowledgement first (a client learns what it will never
-// receive before it starts waiting), then a result, so a client expecting a
-// response does not hang. See handleSubscriptionsListen for why answering at
-// all is a binding decision rather than a reading of the specification.
-func TestListenAcknowledgesBeforeItAnswers(t *testing.T) {
+func TestListenAcknowledgesBeforeDeliveryAndCompletesOnShutdown(t *testing.T) {
 	t.Parallel()
 	g := newReplyRecorder(t)
 	params, err := json.Marshal(mcp.SubscriptionsListenParams{
 		Notifications: mcp.SubscriptionFilter{ToolsListChanged: true, PromptsListChanged: true},
+		Meta:          &mcp.RequestMeta{ProtocolVersion: mcp.Version2026},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	g.handleSubscriptionsListen(mcp.NewRequest(mcp.NewIntID(4), mcp.MethodSubscriptionsListen, params))
+	id := mcp.NewIntID(4)
+	g.handleSubscriptionsListen(mcp.NewRequest(id, mcp.MethodSubscriptionsListen, params))
+	g.notifyToolsChanged()
+	g.closeSubscriptions()
+	g.notifyToolsChanged()
 
 	out := g.written(t)
-	if len(out) != 2 {
-		t.Fatalf("wrote %d messages, want the acknowledgement then the result", len(out))
+	if len(out) != 3 {
+		t.Fatalf("wrote %d messages, want acknowledge, event and completion", len(out))
 	}
-	ackMsg, ok := out[0].(*mcp.Notification)
-	if !ok {
-		t.Fatalf("first message is %T, want the acknowledgement notification", out[0])
+	for i, method := range []string{mcp.NotificationSubscriptionsAcknowledged, mcp.NotificationToolsListChanged} {
+		n, ok := out[i].(*mcp.Notification)
+		if !ok || n.Method != method {
+			t.Fatalf("frame %d = %#v, want %s", i, out[i], method)
+		}
+		var params mcp.SubscriptionsAcknowledgedParams
+		if err := json.Unmarshal(n.Params, &params); err != nil || params.Meta == nil ||
+			params.Meta.SubscriptionID.Key() != id.Key() {
+			t.Fatalf("notification %s has invalid correlation: %s", method, n.Params)
+		}
+		if i == 0 && (!params.Notifications.ToolsListChanged || params.Notifications.PromptsListChanged) {
+			t.Fatalf("acknowledged %+v, want tools only", params.Notifications)
+		}
 	}
-	if ackMsg.Method != mcp.NotificationSubscriptionsAcknowledged {
-		t.Fatalf("first message = %q, want %q", ackMsg.Method, mcp.NotificationSubscriptionsAcknowledged)
-	}
-	var ack mcp.SubscriptionsAcknowledgedParams
-	if err := json.Unmarshal(ackMsg.Params, &ack); err != nil {
-		t.Fatal(err)
-	}
-	if !ack.Notifications.ToolsListChanged || ack.Notifications.PromptsListChanged {
-		t.Errorf("acknowledged %+v; want tools only — prompts is not produced here", ack.Notifications)
-	}
-	if ack.Meta == nil || ack.Meta.SubscriptionID.Key() != mcp.NewIntID(4).Key() {
-		t.Error("the acknowledgement does not carry the listen request's id as subscriptionId")
-	}
-
-	res, ok := out[1].(*mcp.Response)
-	if !ok {
-		t.Fatalf("second message is %T, want the result", out[1])
-	}
-	if res.Error != nil {
-		t.Fatalf("subscriptions/listen answered an error: %v", res.Error)
-	}
-
-	// And the session is now narrowed.
-	if g.mayNotify(mcp.NotificationPromptsListChanged) {
-		t.Error("prompts/list_changed is allowed after an acknowledgement that excluded it")
-	}
-	if !g.mayNotify(mcp.NotificationToolsListChanged) {
-		t.Error("tools/list_changed is refused after an acknowledgement that included it")
+	res, ok := out[2].(*mcp.Response)
+	if !ok || res.Error != nil || res.ID.Key() != id.Key() {
+		t.Fatalf("graceful close frame: %#v", out[2])
 	}
 }
 
@@ -197,9 +149,7 @@ func TestListenRejectsUnreadableParams(t *testing.T) {
 	if res.Error.Code != mcp.CodeInvalidParams {
 		t.Errorf("code = %d, want CodeInvalidParams", res.Error.Code)
 	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.subscribed != nil {
+	if len(g.subscriptions) != 0 {
 		t.Error("a malformed subscribe still narrowed the session")
 	}
 }

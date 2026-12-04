@@ -127,6 +127,18 @@ only, so every existing value round-trips byte-identically.
 **A failed handshake is always `ClassFatal`.** Retrying the same handshake cannot succeed, so it must
 not consume circuit-breaker budget.
 
+### Stdio tool-list notifications
+
+When the list-change callback is attached to a modern stdio connection, the transport opens a
+`subscriptions/listen` request for tool-list changes. The read loop delivers a change only after
+a matching acknowledgment that includes the requested type, and only while that request ID
+is active. A replacement child gets a new subscription. Legacy stdio delivers changes inline
+without the subscription exchange.
+
+On the upstream stdio face, each modern listen request is acknowledged before any correlated
+event. Cancellation removes only its request ID, and graceful shutdown completes active
+requests. The HTTP bridge owns its own stream filters and acknowledgments.
+
 ### The error model
 
 `*Error{Class, StatusCode, RetryAfter, Err}`, with `Unwrap` exposing the cause so `errors.Is` works

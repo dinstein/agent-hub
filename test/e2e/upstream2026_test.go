@@ -295,3 +295,76 @@ func TestInitializeNegotiatesTheStatefulFamilyOnly(t *testing.T) {
 		})
 	}
 }
+
+func TestModernStdioSubscriptionsStayOpenAndCorrelate(t *testing.T) {
+	dataDir := t.TempDir()
+	runAgenthub(t, dataDir, "", "server", "add", "fake", "--cmd", fakemcpBin, "--json")
+	enableServer(t, dataDir, "fake")
+	c := startGateway(t, dataDir, "modern-list-observer")
+	if _, err := c.call("server/discover", map[string]any{"_meta": meta2026()}, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	c.waitForTool("fake__echo", 8*time.Second)
+
+	listen := func() *inflight {
+		return c.begin("subscriptions/listen", map[string]any{
+			"_meta": meta2026(), "notifications": map[string]any{"toolsListChanged": true},
+		})
+	}
+	barrier := func() {
+		t.Helper()
+		if _, err := c.call("ping", map[string]any{"_meta": meta2026()}, 5*time.Second); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, second := listen(), listen()
+	barrier()
+	if first.settled() || second.settled() {
+		t.Fatal("a subscriptions/listen request completed before cancellation or shutdown")
+	}
+
+	c.notify("notifications/cancelled", map[string]any{"requestId": first.id})
+	runAgenthub(t, dataDir, "", "server", "disable", "fake")
+	waitTools(t, c, 8*time.Second, "the tool to be removed", func(names []string) bool {
+		return !slices.Contains(names, "fake__echo")
+	})
+	barrier()
+	c.mu.Lock()
+	notes := append([]rpcMsg(nil), c.notes...)
+	c.mu.Unlock()
+	ack := make(map[int]bool)
+	var changed bool
+	for _, n := range notes {
+		if n.Method != "notifications/subscriptions/acknowledged" && n.Method != "notifications/tools/list_changed" {
+			continue
+		}
+		var params struct {
+			Meta struct {
+				ID int `json:"io.modelcontextprotocol/subscriptionId"`
+			} `json:"_meta"`
+		}
+		if len(n.Params) == 0 || json.Unmarshal(n.Params, &params) != nil || params.Meta.ID == 0 {
+			t.Fatalf("notification %s missing its subscription ID: %s", n.Method, n.Params)
+		}
+		if n.Method == "notifications/subscriptions/acknowledged" {
+			ack[params.Meta.ID] = true
+			continue
+		}
+		if !ack[params.Meta.ID] || params.Meta.ID != second.id {
+			t.Fatalf("unexpected list change for subscription %d", params.Meta.ID)
+		}
+		changed = true
+	}
+	if !ack[first.id] || !ack[second.id] || !changed || first.settled() || second.settled() {
+		t.Fatalf("unexpected subscription lifecycle: ack=%v changed=%v", ack, changed)
+	}
+	first.abandon()
+	if _, err := c.call("shutdown", nil, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	final, err := second.await(5 * time.Second)
+	if err != nil || !strings.Contains(string(final), "subscriptionId") || !strings.Contains(string(final), "complete") {
+		t.Fatalf("graceful subscription close: %s, %v", final, err)
+	}
+	c.close()
+}

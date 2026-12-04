@@ -6,38 +6,6 @@ import (
 	"github.com/dinstein/agent-hub/internal/mcp"
 )
 
-// The 2026-07-28 subscription state of one upstream session.
-//
-// On the HTTP face the subscription IS the response body, and
-// internal/httpbridge owns it: the stream stays open and carries what the
-// client asked for. The stdio face has no body to hold open — notifications
-// have always gone inline on stdout — so what a subscription changes here is
-// not HOW a notification travels but WHETHER it is sent at all.
-//
-// Having subscribed is the whole rule, and the protocol generation is NOT:
-//
-//   - A session that subscribed receives exactly what it asked for. That is
-//     2026-07-28's MUST — "the server MUST NOT send a type absent from the
-//     filter" — and it is honoured for anyone who uses the mechanism.
-//   - A session that never subscribed keeps receiving notifications inline,
-//     exactly as before, whatever generation it negotiated.
-//
-// **The second bullet is a deliberate deviation, and it is worth being
-// explicit about.** A conformant 2026-07-28 server sends nothing a client did
-// not subscribe to, so a 2026 stdio client that never calls this method
-// receives a notification it did not ask for. The alternative was tried
-// first and rejected: withholding it means a client that does not use
-// subscriptions/listen holds a tool set that can go stale forever, with
-// nothing saying so — which is the exact failure the HTTP face grew a stream
-// to remove, reintroduced on the other face.
-//
-// The symmetry argument for withholding does not survive inspection either.
-// On the HTTP face "no subscription, no notification" is not a policy, it is
-// the absence of a channel: there is no open body to write into. On stdio
-// the channel is always there. Sending an edge nobody asked for costs a
-// client that ignores it nothing; withholding one costs a client that wanted
-// it everything, and neither client can tell that it happened.
-
 // producedNotifications is what this gateway ever sends UPSTREAM.
 //
 // One method, and the list exists so the honoured filter can be intersected
@@ -50,43 +18,28 @@ var producedNotifications = map[string]bool{
 	mcp.NotificationToolsListChanged: true,
 }
 
-// handleSubscriptionsListen answers the 2026-07-28 subscription request on
-// the stdio face.
-//
-// **This binding answers immediately, and that is a decision rather than a
-// reading.** The specification defines this method's response for streamable
-// HTTP, where it is the long-lived SSE body and no JSON-RPC response is ever
-// sent. stdio has no such body, which leaves two options, and neither is
-// written down: answer, or leave the request open forever. Answering wins
-// because the failure modes are not symmetric — a client that expects a
-// response and never gets one HANGS, while a client that expects a stream
-// and gets a result reads it as "subscribed", which is what it means here.
-// Notifications continue to arrive inline afterwards, so nothing about the
-// subscription ends when the response does.
-//
-// A ≤ 2025-11-25 session that sends this method is answered the same way.
-// It gained nothing — that generation already receives these notifications —
-// but refusing a method by protocol generation would be a second version
-// gate for no benefit.
+// stdioSubscription keeps the request ID and the accepted filter until the
+// client cancels or the server completes the original request.
+type stdioSubscription struct {
+	id     mcp.ID
+	filter mcp.SubscriptionFilter
+}
+
 func (g *gateway) handleSubscriptionsListen(req *mcp.Request) {
 	var params mcp.SubscriptionsListenParams
-	if len(req.Params) > 0 {
-		if err := json.Unmarshal(req.Params, &params); err != nil {
-			g.reply(mcp.NewErrorResponse(req.ID, &mcp.Error{
-				Code:    mcp.CodeInvalidParams,
-				Message: "subscriptions/listen params could not be read",
-			}))
-			return
-		}
+	if err := json.Unmarshal(req.Params, &params); err != nil {
+		g.reply(mcp.NewErrorResponse(req.ID, &mcp.Error{
+			Code: mcp.CodeInvalidParams, Message: "subscriptions/listen params could not be read",
+		}))
+		return
+	}
+	if params.Meta == nil || params.Meta.ProtocolVersion != mcp.Version2026 {
+		g.reply(mcp.NewErrorResponse(req.ID, &mcp.Error{
+			Code: mcp.CodeInvalidParams, Message: "subscriptions/listen requires modern request metadata",
+		}))
+		return
 	}
 	honoured := honouredFilter(params.Notifications)
-
-	g.mu.Lock()
-	g.subscribed = &honoured
-	g.mu.Unlock()
-
-	// The acknowledgement goes first, as it does on the HTTP face: it is the
-	// only place a client learns that a type it asked for will never arrive.
 	ack, err := json.Marshal(mcp.SubscriptionsAcknowledgedParams{
 		Notifications: honoured,
 		Meta:          &mcp.NotificationMeta{SubscriptionID: req.ID},
@@ -97,24 +50,23 @@ func (g *gateway) handleSubscriptionsListen(req *mcp.Request) {
 		}))
 		return
 	}
-	g.reply(mcp.NewNotification(mcp.NotificationSubscriptionsAcknowledged, ack))
 
-	result, err := json.Marshal(struct {
-		ResultType string `json:"resultType"`
-	}{ResultType: mcp.ResultTypeComplete})
-	if err != nil {
-		g.reply(mcp.NewErrorResponse(req.ID, &mcp.Error{
-			Code: mcp.CodeInternalError, Message: "the subscription result could not be encoded",
-		}))
-		return
+	// Serialize writes with delivery and cancel. Every subscription's first
+	// frame is its acknowledgment, and no frame follows its cancellation.
+	g.subscriptionMu.Lock()
+	defer g.subscriptionMu.Unlock()
+	if _, exists := g.subscriptions[req.ID.Key()]; exists {
+		return // request IDs cannot be reused while their requests are active
 	}
-	g.reply(mcp.NewResponse(req.ID, result))
+	g.reply(mcp.NewNotification(mcp.NotificationSubscriptionsAcknowledged, ack))
+	if g.subscriptions == nil {
+		g.subscriptions = make(map[string]stdioSubscription)
+	}
+	g.subscriptions[req.ID.Key()] = stdioSubscription{id: req.ID, filter: honoured}
 }
 
-// honouredFilter intersects what a client asked for with what this gateway
-// produces. ResourceSubscriptions stays nil: this hub subscribes to no
-// individual resource on a client's behalf, and nil is "none" where [] would
-// be "an empty set of them".
+// honouredFilter intersects the requested types with what this gateway
+// produces. Individual resource subscriptions are omitted.
 func honouredFilter(req mcp.SubscriptionFilter) mcp.SubscriptionFilter {
 	return mcp.SubscriptionFilter{
 		ToolsListChanged:     req.ToolsListChanged && producedNotifications[mcp.NotificationToolsListChanged],
@@ -123,30 +75,54 @@ func honouredFilter(req mcp.SubscriptionFilter) mcp.SubscriptionFilter {
 	}
 }
 
-// mayNotify reports whether one notification method may be sent to this
-// session.
-//
-// Failure direction: a session that has not narrowed gets EVERYTHING. The
-// filter only ever subtracts, and only for a client that asked for it — so
-// the way this can be wrong is by sending an edge nobody wanted, never by
-// swallowing one somebody was waiting for. See the file comment for why that
-// direction was chosen over conformance.
-func (g *gateway) mayNotify(method string) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.subscribed == nil {
-		return true
+func (g *gateway) notifyToolsChanged() {
+	if g.takeHTTPArgumentHeaders != nil || !g.statelessSession() {
+		// The in-process gateway feeds an HTTP fan-out, which supplies its
+		// own per-stream filter and metadata. Legacy stdio sends inline.
+		g.reply(mcp.NewNotification(mcp.NotificationToolsListChanged, nil))
+		return
 	}
-	switch method {
-	case mcp.NotificationToolsListChanged:
-		return g.subscribed.ToolsListChanged
-	case mcp.NotificationPromptsListChanged:
-		return g.subscribed.PromptsListChanged
-	case mcp.NotificationResourcesListChanged:
-		return g.subscribed.ResourcesListChanged
-	default:
-		// An allow list: a method this switch does not name is not one the
-		// client subscribed to, whatever it is.
+
+	g.subscriptionMu.Lock()
+	defer g.subscriptionMu.Unlock()
+	for _, sub := range g.subscriptions {
+		if sub.filter.ToolsListChanged {
+			raw, err := json.Marshal(struct {
+				Meta mcp.NotificationMeta `json:"_meta"`
+			}{Meta: mcp.NotificationMeta{SubscriptionID: sub.id}})
+			if err != nil {
+				g.log.Warn("could not encode subscription event", "error", err)
+				continue
+			}
+			g.reply(mcp.NewNotification(mcp.NotificationToolsListChanged, raw))
+		}
+	}
+}
+
+func (g *gateway) cancelSubscription(id mcp.ID) bool {
+	g.subscriptionMu.Lock()
+	defer g.subscriptionMu.Unlock()
+	if _, ok := g.subscriptions[id.Key()]; !ok {
 		return false
+	}
+	delete(g.subscriptions, id.Key())
+	g.ledgerFinishCancelled(id)
+	return true
+}
+
+func (g *gateway) closeSubscriptions() {
+	g.subscriptionMu.Lock()
+	defer g.subscriptionMu.Unlock()
+	for key, sub := range g.subscriptions {
+		delete(g.subscriptions, key)
+		res, err := json.Marshal(struct {
+			ResultType string               `json:"resultType"`
+			Meta       mcp.NotificationMeta `json:"_meta"`
+		}{ResultType: mcp.ResultTypeComplete, Meta: mcp.NotificationMeta{SubscriptionID: sub.id}})
+		if err != nil {
+			g.log.Warn("could not encode subscription completion", "error", err)
+			continue
+		}
+		g.reply(mcp.NewResponse(sub.id, res))
 	}
 }

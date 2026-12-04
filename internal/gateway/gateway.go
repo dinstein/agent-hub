@@ -363,12 +363,12 @@ type gateway struct {
 	// notifications/initialized. Once set it never clears — a session
 	// cannot downgrade back to the handshake it skipped.
 	stateless bool
-	// subscribed is the 2026-07-28 subscription filter this session asked
-	// for, already intersected with what this gateway produces. nil means
-	// "never subscribed", which for a STATELESS session means no
-	// notification may be sent at all (subscriptions.go).
-	subscribed *mcp.SubscriptionFilter
-	protocol   string // negotiated upstream protocol, guarded by mu
+	protocol  string // negotiated upstream protocol, guarded by mu
+
+	// subscriptionMu serializes acknowledgments, updates and closure on
+	// the stdio writer. HTTP subscriptions are owned by the bridge.
+	subscriptionMu sync.Mutex
+	subscriptions  map[string]stdioSubscription
 
 	handlers sync.WaitGroup // per-request tools/call handler goroutines
 }

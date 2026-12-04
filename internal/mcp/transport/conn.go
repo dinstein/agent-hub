@@ -44,6 +44,11 @@ type conn struct {
 	// mode: every outgoing request and notification carries it as _meta.
 	// Set once by Handshake (via setNegotiated), before concurrent calls.
 	reqMeta *mcp.RequestMeta
+	// The stdio subscription shares the read loop with ordinary requests.
+	// Only acknowledged events with this request ID reach the callback.
+	listenStarted bool
+	listenID      mcp.ID
+	listenAck     *mcp.SubscriptionFilter
 
 	readDone  chan struct{}
 	closeOnce sync.Once
@@ -125,6 +130,10 @@ func (c *conn) readLoop() {
 
 func (c *conn) deliver(resp *mcp.Response) {
 	c.mu.Lock()
+	if c.listenID.IsSet() && c.listenID.Key() == resp.ID.Key() {
+		c.listenID = mcp.ID{}
+		c.listenAck = nil
+	}
 	ch, ok := c.pending[resp.ID.Key()]
 	if ok {
 		delete(c.pending, resp.ID.Key())
@@ -165,14 +174,30 @@ func (c *conn) handlePeer(req *mcp.Request) {
 }
 
 func (c *conn) handleNotification(n *mcp.Notification) {
-	mask, ok := changeMaskFor(n.Method)
-	if !ok {
-		return // unknown notifications are ignored, never fatal
+	mask, changed := changeMaskFor(n.Method)
+	ack := n.Method == mcp.NotificationSubscriptionsAcknowledged
+	if !changed && !ack {
+		return
 	}
 	c.mu.Lock()
 	fn := c.onChange
+	if c.reqMeta != nil {
+		var params mcp.SubscriptionsAcknowledgedParams
+		switch {
+		case !c.listenID.IsSet() || json.Unmarshal(n.Params, &params) != nil ||
+			params.Meta == nil || params.Meta.SubscriptionID.Key() != c.listenID.Key():
+			fn = nil
+		case ack:
+			if c.listenAck == nil {
+				c.listenAck = &params.Notifications
+			}
+			fn = nil
+		case c.listenAck == nil || !c.listenAck.ToolsListChanged || mask != ChangeTools:
+			fn = nil
+		}
+	}
 	c.mu.Unlock()
-	if fn != nil {
+	if changed && fn != nil {
 		fn(mask)
 	}
 }
@@ -232,6 +257,10 @@ func (c *conn) sendRequest(method string, params any) (mcp.ID, <-chan *mcp.Respo
 		return mcp.ID{}, nil, fe
 	}
 	c.pending[id.Key()] = ch
+	if method == mcp.MethodSubscriptionsListen {
+		c.listenID = id
+		c.listenAck = nil
+	}
 	c.mu.Unlock()
 
 	if err := c.fw.WriteFrame(mcp.NewRequest(id, method, raw)); err != nil {
@@ -325,7 +354,20 @@ func (c *conn) OnPeerRequest(h PeerHandler) {
 func (c *conn) OnListChanged(fn func(mask ChangeMask)) {
 	c.mu.Lock()
 	c.onChange = fn
+	start := fn != nil && c.reqMeta != nil && !c.listenStarted
+	if start {
+		c.listenStarted = true
+	}
 	c.mu.Unlock()
+	if start {
+		// The write must not block attachment. The read loop correlates
+		// events and any completion; ordinary calls can proceed on the pipe.
+		go func() {
+			_, _, _ = c.sendRequest(mcp.MethodSubscriptionsListen, mcp.SubscriptionsListenParams{
+				Notifications: mcp.SubscriptionFilter{ToolsListChanged: true},
+			})
+		}()
+	}
 }
 
 // Stderr implements Transport.

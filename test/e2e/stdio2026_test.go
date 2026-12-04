@@ -196,3 +196,30 @@ func TestSlowModernStdioDiscoverySurvivesLegacyFallback(t *testing.T) {
 		t.Fatalf("late modern discovery did not reach the echo tool: %s", out)
 	}
 }
+
+func TestModernStdioDownstreamRefreshesFromSubscription(t *testing.T) {
+	dataDir := t.TempDir()
+	script := filepath.Join(t.TempDir(), "subscription.json")
+	raw := `{
+		"supportedVersions":["2026-07-28"],
+		"rules":[
+			{"method":"subscriptions/listen","actions":[{"kind":"listen"},{"kind":"notify-instead"}]},
+			{"method":"tools/list","call":1,"actions":[{"kind":"respond"}]},
+			{"method":"tools/list","actions":[{"kind":"result","result":{"resultType":"complete","tools":[{"name":"new","inputSchema":{"type":"object"}}]}}]}
+		],
+		"tools":[{"def":{"name":"echo","inputSchema":{"type":"object"}}}]
+	}`
+	if err := os.WriteFile(script, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runAgenthub(t, dataDir, "", "server", "add", "changing", "--cmd", fakemcpBin, "--args", script, "--json")
+	runAgenthub(t, dataDir, "", "config", "set", "discovery", "full")
+	runAgenthub(t, dataDir, "", "server", "enable", "changing", "--no-probe")
+	c := startGateway(t, dataDir, "legacy-list-observer")
+	c.initialize()
+	c.waitForTool("changing__new", 8*time.Second)
+	if !strings.Contains(strings.Join(c.noteSnapshot(), " "), "notifications/tools/list_changed") {
+		t.Fatal("legacy client did not receive a catalog change")
+	}
+	c.close()
+}

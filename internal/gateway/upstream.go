@@ -75,6 +75,7 @@ func (g *gateway) handleRequest(req *mcp.Request) {
 	case methodShutdown:
 		// Acknowledge; the client follows up with the exit notification or
 		// closes the stream.
+		g.closeSubscriptions()
 		g.reply(mcp.NewResponse(req.ID, nil))
 	default:
 		g.reply(mcp.NewErrorResponse(req.ID, &mcp.Error{
@@ -118,7 +119,9 @@ func (g *gateway) handleNotification(n *mcp.Notification) (exit bool) {
 			g.log.Warn("ignoring malformed notifications/cancelled", "error", err)
 			return false
 		}
-		g.cancelInflight(p.RequestID, p.Reason)
+		if !g.cancelSubscription(p.RequestID) {
+			g.cancelInflight(p.RequestID, p.Reason)
+		}
 	case mcp.NotificationRootsListChanged:
 		// The root selects the per-project scope layer, so a root change is a
 		// scope change. Re-warm off the read loop (the refetch is a reverse
@@ -132,6 +135,7 @@ func (g *gateway) handleNotification(n *mcp.Notification) (exit bool) {
 			g.refreshScopeAndNotify()
 		}()
 	case notifExit:
+		g.closeSubscriptions()
 		return true
 	default:
 		g.log.Debug("ignoring unknown upstream notification", "method", n.Method)
@@ -288,16 +292,9 @@ func (g *gateway) acceptRequestMeta(req *mcp.Request) bool {
 		g.log.Info("stateless upstream session", "client_name", clientName(probe.Meta.ClientInfo))
 	}
 	if first && !wasInitialized {
-		// The first stateless request plays the role notifications/initialized
-		// plays on the stateful path: deferred change signals may flow now.
-		//
-		// The live catalog may have arrived while the session was still
-		// uninitialized, in which case swapCatalog DROPPED its notification
-		// and nothing else will resend it: swapCatalog re-baselines lastScope
-		// on the way past, so the refresh below sees no content change and
-		// stays silent. Deliver it here, exactly as the stateful path does on
-		// notifications/initialized.
-		if ready {
+		// The HTTP fan-out may already have listeners. A modern stdio
+		// client sees future changes after it subscribes and lists.
+		if ready && g.takeHTTPArgumentHeaders != nil {
 			g.notifyToolsChanged()
 		}
 		// No roots prefetch — 2026-07-28 removed server-initiated RPCs, so

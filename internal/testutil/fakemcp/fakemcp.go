@@ -164,6 +164,9 @@ const (
 	// ActNotifyInstead sends a notification (Method, default
 	// notifications/tools/list_changed) instead of a response.
 	ActNotifyInstead ActionKind = "notify-instead"
+	// ActListen acknowledges a subscriptions/listen request and keeps it open.
+	// Subsequent notify-instead actions correlate their events with its ID.
+	ActListen ActionKind = "listen"
 	// ActStorm sends Count (default 5) notifications of Method (default
 	// notifications/tools/list_changed) spaced Delay apart.
 	ActStorm ActionKind = "storm"

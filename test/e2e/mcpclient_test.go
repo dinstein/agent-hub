@@ -36,7 +36,7 @@ type gatewayClient struct {
 
 	mu     sync.Mutex
 	nextID int
-	notes  []string // notification methods observed (diagnostics)
+	notes  []rpcMsg // notifications observed (diagnostics and wire assertions)
 	// pending maps a request's raw JSON id to whoever is awaiting it.
 	pending map[string]chan *rpcMsg
 	// dispErr is a fault the dispatcher could not report itself (t.Fatalf is
@@ -160,7 +160,7 @@ func (c *gatewayClient) dispatch() {
 			c.answerReverse(&m)
 		case m.Method != "":
 			c.mu.Lock()
-			c.notes = append(c.notes, m.Method)
+			c.notes = append(c.notes, m)
 			c.mu.Unlock()
 		default:
 			c.deliver(&m)
@@ -206,7 +206,11 @@ func (c *gatewayClient) stderrTail() string { return c.stderr.String() }
 func (c *gatewayClient) noteSnapshot() []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return append([]string(nil), c.notes...)
+	var methods []string
+	for _, n := range c.notes {
+		methods = append(methods, n.Method)
+	}
+	return methods
 }
 
 // dumpStacks SIGQUITs the gateway so the Go runtime prints every

@@ -77,10 +77,10 @@ func TestStatelessSessionEndToEnd(t *testing.T) {
 		t.Fatalf("discover is a CacheableResult, got ttlMs=%v cacheScope=%q", dres.TtlMs, dres.CacheScope)
 	}
 
-	// 2. The first _meta request marks the session initialized: the deferred
-	// list_changed arrives once the catalog is live, with no
-	// notifications/initialized ever sent.
-	c.waitNotification(mcp.NotificationToolsListChanged)
+	waitFor(t, "the live catalog", func() bool {
+		_, ready, _ := g.catalog()
+		return ready
+	})
 
 	// 3. tools/list with _meta carries resultType and the freshness hints.
 	lresp := c.call(mcp.MethodToolsList, map[string]any{"_meta": meta2026(mcp.ClientCapabilities{})})
@@ -135,15 +135,9 @@ func TestStatelessSessionEndToEnd(t *testing.T) {
 	}
 }
 
-// TestStatelessNotifiesWhenTheCatalogWentLiveFirst pins the deferred
-// notification at the order TestStatelessSessionEndToEnd only reaches by
-// luck: the live catalog arrives BEFORE the first _meta request, so
-// swapCatalog sees an uninitialized session and drops its list_changed.
-// Nothing resends it on the scope path — swapCatalog re-baselines lastScope
-// as it goes past, so refreshScopeAndNotify finds no content change — which
-// left a 2026-07-28 client holding the cold catalog until its 60s TTL
-// expired, and made the end-to-end test flaky in CI on exactly this race.
-func TestStatelessNotifiesWhenTheCatalogWentLiveFirst(t *testing.T) {
+// The first modern request can arrive after the catalog is live. A stdio
+// client that has not opened a subscription still receives no change event.
+func TestStatelessCatalogWentLiveFirstDoesNotPushUnsolicited(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
 	g, c, _ := startGateway(t, Config{
@@ -165,7 +159,11 @@ func TestStatelessNotifiesWhenTheCatalogWentLiveFirst(t *testing.T) {
 	}); resp.Error != nil {
 		t.Fatalf("tools/list: %v", resp.Error)
 	}
-	c.waitNotification(mcp.NotificationToolsListChanged)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.notifs) != 0 {
+		t.Fatalf("unsubscribed client received %v", c.notifs)
+	}
 }
 
 // TestStatelessRejectsWrongMetaVersion pins the fail-closed direction: a
@@ -273,19 +271,15 @@ func TestResultWithNoContentIsAnEmptyArray(t *testing.T) {
 	script := fakemcp.Minimal("echo")
 	// A result with resultType and nothing else: no content member at all.
 	script.Tools[0].Result = &mcp.CallResult{}
-	_, c, _ := startGateway(t, Config{
+	g, c, _ := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": script}),
 	})
-	// The first _meta request initializes the session; the catalog lands
-	// with the list_changed that follows it.
-	if resp := c.call(mcp.MethodToolsList, map[string]any{
-		"_meta": meta2026(mcp.ClientCapabilities{}),
-	}); resp.Error != nil {
-		t.Fatalf("tools/list: %v", resp.Error)
-	}
-	c.waitNotification(mcp.NotificationToolsListChanged)
+	waitFor(t, "the live catalog", func() bool {
+		_, ready, _ := g.catalog()
+		return ready
+	})
 
 	resp := c.call(mcp.MethodToolsCall, map[string]any{
 		"_meta": meta2026(mcp.ClientCapabilities{}),
@@ -330,17 +324,15 @@ func TestResultMetaTravelsMinusTheReservedNamespace(t *testing.T) {
 				`"com.example.tools/traceId":"abc123",` +
 				`"io.modelcontextprotocol/serverInfo":{"name":"downstream-x","version":"9"}}}`)}},
 	})
-	_, c, _ := startGateway(t, Config{
+	g, c, _ := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": script}),
 	})
-	if resp := c.call(mcp.MethodToolsList, map[string]any{
-		"_meta": meta2026(mcp.ClientCapabilities{}),
-	}); resp.Error != nil {
-		t.Fatalf("tools/list: %v", resp.Error)
-	}
-	c.waitNotification(mcp.NotificationToolsListChanged)
+	waitFor(t, "the live catalog", func() bool {
+		_, ready, _ := g.catalog()
+		return ready
+	})
 
 	resp := c.call(mcp.MethodToolsCall, map[string]any{
 		"_meta": meta2026(mcp.ClientCapabilities{}),

@@ -79,9 +79,10 @@ type server struct {
 	errOut io.Writer
 	fw     *mcp.FrameWriter
 
-	byName      map[string]*Tool
-	methodCount map[string]int // per-method arrival count (requests + notifications)
-	total       int            // total arrival count
+	byName            map[string]*Tool
+	methodCount       map[string]int // per-method arrival count (requests + notifications)
+	total             int            // total arrival count
+	toolsSubscription mcp.ID
 
 	// poisoned is set after a half-frame: the wire is stuck mid-frame, so
 	// any further scripted write would corrupt framing in an unintended
@@ -108,6 +109,12 @@ func (s *server) handle(ctx context.Context, msg any) error {
 		req, method = m, m.Method
 	case *mcp.Notification:
 		method = m.Method
+		if method == mcp.NotificationCancelled {
+			var params mcp.CancelledParams
+			if json.Unmarshal(m.Params, &params) == nil && params.RequestID.Key() == s.toolsSubscription.Key() {
+				s.toolsSubscription = mcp.ID{}
+			}
+		}
 	default:
 		return nil // responses (reverse-RPC answers) are not scripted in M0
 	}
@@ -205,12 +212,23 @@ func (s *server) run(ctx context.Context, actions []Action, req *mcp.Request) er
 			if err := s.write(resp); err != nil {
 				return err
 			}
+		case ActListen:
+			if req == nil || req.Method != mcp.MethodSubscriptionsListen {
+				return fmt.Errorf("fakemcp: listen action requires subscriptions/listen")
+			}
+			if err := s.listen(req); err != nil {
+				return err
+			}
 		case ActNotifyInstead:
 			method := a.Method
 			if method == "" {
 				method = mcp.NotificationToolsListChanged
 			}
-			if err := s.writeMsg(mcp.NewNotification(method, nil)); err != nil {
+			var params json.RawMessage
+			if s.toolsSubscription.IsSet() && method == mcp.NotificationToolsListChanged {
+				params, _ = json.Marshal(map[string]any{"_meta": mcp.NotificationMeta{SubscriptionID: s.toolsSubscription}})
+			}
+			if err := s.writeMsg(mcp.NewNotification(method, params)); err != nil {
 				return err
 			}
 		case ActStorm:
@@ -338,6 +356,27 @@ func (s *server) writeRaw(b []byte) error {
 		return errStop
 	}
 	return nil
+}
+
+func (s *server) listen(req *mcp.Request) error {
+	if rejection := s.checkRequestMeta(req); rejection != nil {
+		return s.write(rejection)
+	}
+	var params mcp.SubscriptionsListenParams
+	if err := json.Unmarshal(req.Params, &params); err != nil {
+		return err
+	}
+	if params.Notifications.ToolsListChanged {
+		s.toolsSubscription = req.ID
+	}
+	ack, err := json.Marshal(mcp.SubscriptionsAcknowledgedParams{
+		Notifications: mcp.SubscriptionFilter{ToolsListChanged: params.Notifications.ToolsListChanged},
+		Meta:          &mcp.NotificationMeta{SubscriptionID: req.ID},
+	})
+	if err != nil {
+		return err
+	}
+	return s.writeMsg(mcp.NewNotification(mcp.NotificationSubscriptionsAcknowledged, ack))
 }
 
 // defaultResponse implements the built-in normal server behavior.
