@@ -25,10 +25,13 @@
 package fakeas
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +41,8 @@ import (
 // a token handed out for the wrong grant would let a test pass against a
 // flow that never ran the one it claims to.
 const (
+	grantCode    = "authorization_code"
+	testCode     = "e2e-authorization-code"
 	grantDevice  = "urn:ietf:params:oauth:grant-type:device_code"
 	grantRefresh = "refresh_token"
 )
@@ -67,6 +72,9 @@ type Options struct {
 	// NoDeviceEndpoint omits device_authorization_endpoint from the
 	// metadata, which is how a provider says "browser or nothing".
 	NoDeviceEndpoint bool
+	// CallbackIssuer overrides the issuer in a browser callback. Nil uses
+	// this provider's own issuer and an empty string omits the parameter.
+	CallbackIssuer *string
 }
 
 // Server is a running fake provider. Every field is guarded: the knobs are
@@ -81,11 +89,12 @@ type Server struct {
 	// granted is the access token this provider currently accepts. A refresh
 	// ROTATES it, which is what makes "the call succeeded" and "the renewed
 	// credential reached the downstream" the same observation.
-	granted     string
-	accessTTL   int
-	refuseGrant bool
-	refuseClnt  bool
-	counts      Counts
+	granted       string
+	accessTTL     int
+	refuseGrant   bool
+	refuseClnt    bool
+	counts        Counts
+	codeChallenge string
 }
 
 // Counts is everything this server observed. Compare it before and after,
@@ -211,6 +220,8 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 			"expires_in":       300,
 			"interval":         1,
 		})
+	case r.URL.Path == "/authorize":
+		s.serveAuthorize(w, r)
 	case r.URL.Path == "/token":
 		s.serveToken(w, r)
 	case r.URL.Path == "/mcp":
@@ -235,7 +246,33 @@ func (s *Server) serveMetadata(w http.ResponseWriter) {
 	writeJSON(w, http.StatusOK, doc)
 }
 
-// serveToken answers the device and refresh grants, and the two refusals.
+func (s *Server) serveAuthorize(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	redirect, err := url.Parse(q.Get("redirect_uri"))
+	challenge := q.Get("code_challenge")
+	if err != nil || redirect.Scheme != "http" || (redirect.Hostname() != "127.0.0.1" && redirect.Hostname() != "localhost") ||
+		q.Get("state") == "" || q.Get("code_challenge_method") != "S256" || challenge == "" {
+		http.Error(w, "invalid authorize request", http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	s.codeChallenge = challenge
+	s.mu.Unlock()
+	iss := s.base
+	if s.opts.CallbackIssuer != nil {
+		iss = *s.opts.CallbackIssuer
+	}
+	callback := redirect.Query()
+	callback.Set("code", testCode)
+	callback.Set("state", q.Get("state"))
+	if iss != "" {
+		callback.Set("iss", iss)
+	}
+	redirect.RawQuery = callback.Encode()
+	http.Redirect(w, r, redirect.String(), http.StatusFound)
+}
+
+// serveToken answers authorization code, device and refresh grants.
 //
 // A successful refresh ROTATES the accepted access token: the previous bearer
 // stops working the moment a renewal happens, so a later call that succeeds
@@ -251,6 +288,7 @@ func (s *Server) serveToken(w http.ResponseWriter, r *http.Request) {
 	s.counts.TokenRequests++
 	s.counts.LastGrant = grant
 	refuseGrant, refuseClient := s.refuseGrant, s.refuseClnt
+	challenge := s.codeChallenge
 	s.mu.Unlock()
 
 	switch {
@@ -264,9 +302,18 @@ func (s *Server) serveToken(w http.ResponseWriter, r *http.Request) {
 			"error": "invalid_grant", "error_description": "consent withdrawn",
 		})
 		return
-	case grant != grantDevice && grant != grantRefresh:
+	case grant != grantCode && grant != grantDevice && grant != grantRefresh:
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unsupported_grant_type"})
 		return
+	}
+
+	if grant == grantCode {
+		verifier := r.Form.Get("code_verifier")
+		digest := sha256.Sum256([]byte(verifier))
+		if r.Form.Get("code") != testCode || verifier == "" || base64.RawURLEncoding.EncodeToString(digest[:]) != challenge {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_grant"})
+			return
+		}
 	}
 
 	s.mu.Lock()

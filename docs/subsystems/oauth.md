@@ -160,6 +160,12 @@ terminates rather than retrying — a polling loop that swallows transport error
 into a silent 15-minute hang. The device code's own expiry caps the whole loop independently of the
 interval, so a hostile `interval` cannot extend it.
 
+CLI authorization-code flows accept a one-login `--response-issuer` pin for
+proxies that return an upstream provider's callback. It requires an explicit
+HTTPS issuer and an exact, present callback `iss` before any token exchange.
+The authorization code is redeemed at the endpoint selected by discovery.
+Device flow has no callback and rejects the pin.
+
 ## The discovery chain's abort conditions
 
 A candidate returning non-2xx or unparseable JSON moves on to the next, because providers 404 the forms
