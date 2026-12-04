@@ -99,10 +99,12 @@ compatibility path applies to servers retaining the legacy wire binding.
 **`discoverFallback` is deliberately narrow**: only a JSON-RPC error reply, or a `ClassFatal` HTTP 4xx
 (a 2025-11-25 streamable-http server rejects an unknown pre-session POST with 400 rather than a
 JSON-RPC frame). Connection loss, 5xx, an oversized frame and cancellation all propagate unchanged —
-falling back there would hide a real failure behind a second handshake attempt. A stdio discovery
-probe has its own five-second deadline. On that deadline alone, retry the handshake with
-`initialize` under the remaining connection budget. A caller cancellation or transport failure
-still propagates.
+falling back there would hide a real failure behind a second handshake attempt. After five seconds
+of stdio discovery silence, send `initialize` while keeping the original discovery request pending
+under the caller's connection deadline. A slow modern peer can still complete discovery even if it
+rejects the legacy request. A successful legacy reply can complete the handshake for a silent legacy
+peer, and only the selected legacy handshake sends `notifications/initialized`. Caller cancellation
+and transport failure still propagate.
 
 **An answered error is not by itself proof of an old server.** The codes 2026-07-28 reserves
 (`mcp.IsSpecErrorCode`, −32020 to −32099) are answers only a modern server knows how to give, so

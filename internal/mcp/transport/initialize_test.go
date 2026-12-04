@@ -1,10 +1,12 @@
 package transport
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/dinstein/agent-hub/internal/mcp"
 )
@@ -360,5 +362,64 @@ func TestHandshakeKeepsModernServerOnSpecError(t *testing.T) {
 				t.Fatalf("sent %v, want server/discover alone — a spec error must not trigger the initialize fallback", sent)
 			}
 		})
+	}
+}
+
+func TestStdioHandshakeWaitsForDiscoveryAfterInitializeError(t *testing.T) {
+	c, peer := newPipeConn(t, mcp.MaxFrameSize)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		discover := peer.nextRequest()
+		initialize := peer.nextRequest()
+		if discover.Method != mcp.MethodDiscover || initialize.Method != mcp.MethodInitialize ||
+			discover.ID.Key() == initialize.ID.Key() {
+			t.Errorf("handshake requests: discover=%+v initialize=%+v", discover, initialize)
+		}
+		peer.writeFrame(mcp.NewErrorResponse(initialize.ID, &mcp.Error{Code: mcp.CodeMethodNotFound}))
+		peer.writeFrame(mcp.NewResponse(discover.ID, json.RawMessage(`{"supportedVersions":["2026-07-28"]}`)))
+
+		// The first frame after negotiating modern must be a tools request,
+		// with the negotiated metadata and no legacy completion notification.
+		req := peer.nextRequest()
+		if req.Method != mcp.MethodToolsList {
+			t.Errorf("first request after discovery = %s", req.Method)
+		}
+		var params struct {
+			Meta mcp.RequestMeta `json:"_meta"`
+		}
+		if err := json.Unmarshal(req.Params, &params); err != nil || params.Meta.ProtocolVersion != mcp.Version2026 {
+			t.Errorf("tools/list params = %s, decode error = %v", req.Params, err)
+		}
+		peer.writeFrame(mcp.NewResponse(req.ID, json.RawMessage(`{"tools":[]}`)))
+	}()
+
+	ctx := testCtx(t)
+	result, err := c.handshakeStdio(ctx, mcp.Implementation{Name: "test"}, time.Millisecond)
+	if err != nil || result.Version != mcp.Version2026 {
+		t.Fatalf("handshake after initialize rejection = %+v, %v", result, err)
+	}
+	if _, err := c.Call(ctx, mcp.MethodToolsList, nil); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+}
+
+func TestStdioHandshakeCancellationClearsBothRequests(t *testing.T) {
+	c, peer := newPipeConn(t, mcp.MaxFrameSize)
+	ctx, cancel := context.WithCancel(testCtx(t))
+	defer cancel()
+	go func() {
+		peer.nextRequest()
+		peer.nextRequest()
+		cancel()
+	}()
+	if _, err := c.handshakeStdio(ctx, mcp.Implementation{Name: "test"}, time.Millisecond); !errors.Is(err, context.Canceled) {
+		t.Fatalf("handshake error = %v, want context cancellation", err)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.pending) != 0 || c.reqMeta != nil {
+		t.Fatalf("abandoned handshake left %d pending requests and metadata %+v", len(c.pending), c.reqMeta)
 	}
 }

@@ -193,12 +193,34 @@ func (c *conn) currentMeta() *mcp.RequestMeta {
 
 // Call implements Transport.
 func (c *conn) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	id, ch, err := c.sendRequest(method, params)
+	if err != nil {
+		return nil, err
+	}
+
+	select {
+	case <-ctx.Done():
+		c.removePending(id)
+		// Discovery can precede a legacy handshake. Do not send a
+		// cancellation notification to a peer waiting for initialize.
+		if method != mcp.MethodDiscover {
+			c.sendCancelled(id, ctx)
+		}
+		return nil, ctx.Err()
+	case resp := <-ch:
+		return c.callResult(resp)
+	}
+}
+
+// sendRequest registers a response slot before writing the request. Handshake
+// can keep two outstanding request IDs without introducing another read loop.
+func (c *conn) sendRequest(method string, params any) (mcp.ID, <-chan *mcp.Response, error) {
 	raw, err := marshalParams(params)
 	if err != nil {
-		return nil, &Error{Class: ClassFatal, Err: err}
+		return mcp.ID{}, nil, &Error{Class: ClassFatal, Err: err}
 	}
 	if raw, err = injectMeta(raw, c.currentMeta()); err != nil {
-		return nil, &Error{Class: ClassFatal, Err: err}
+		return mcp.ID{}, nil, &Error{Class: ClassFatal, Err: err}
 	}
 	id := mcp.NewIntID(c.nextID.Add(1))
 	ch := make(chan *mcp.Response, 1)
@@ -207,7 +229,7 @@ func (c *conn) Call(ctx context.Context, method string, params any) (json.RawMes
 	if c.failErr != nil {
 		fe := c.failErr
 		c.mu.Unlock()
-		return nil, fe
+		return mcp.ID{}, nil, fe
 	}
 	c.pending[id.Key()] = ch
 	c.mu.Unlock()
@@ -217,35 +239,29 @@ func (c *conn) Call(ctx context.Context, method string, params any) (json.RawMes
 		if errors.Is(err, mcp.ErrFrameTooLarge) {
 			// Nothing was written; the connection is still healthy, and
 			// retrying the same oversized payload can never succeed.
-			return nil, &Error{Class: ClassFatal, Err: err}
+			return mcp.ID{}, nil, &Error{Class: ClassFatal, Err: err}
 		}
 		fe := &Error{Class: ClassUnavailable, Err: err}
 		c.fail(fe)
-		return nil, fe
+		return mcp.ID{}, nil, fe
 	}
 
-	select {
-	case <-ctx.Done():
-		c.removePending(id)
-		// A timed-out discovery probe may be talking to a legacy peer
-		// still waiting for initialize. Drop the pending entry locally.
-		if method != mcp.MethodDiscover {
-			c.sendCancelled(id, ctx)
+	return id, ch, nil
+}
+
+// callResult handles both an RPC response and a slot closed by fail.
+func (c *conn) callResult(resp *mcp.Response) (json.RawMessage, error) {
+	if resp == nil {
+		fe := c.failedErr()
+		if fe == nil { // cannot happen: channels close only after failErr is set
+			fe = &Error{Class: ClassUnavailable, Err: ErrClosed}
 		}
-		return nil, ctx.Err()
-	case resp, ok := <-ch:
-		if !ok {
-			fe := c.failedErr()
-			if fe == nil { // cannot happen: channels close only after failErr is set
-				fe = &Error{Class: ClassUnavailable, Err: ErrClosed}
-			}
-			return nil, fe
-		}
-		if resp.Error != nil {
-			return nil, &Error{Class: ClassFatal, Err: resp.Error}
-		}
-		return resp.Result, nil
+		return nil, fe
 	}
+	if resp.Error != nil {
+		return nil, &Error{Class: ClassFatal, Err: resp.Error}
+	}
+	return resp.Result, nil
 }
 
 // Notify implements Transport.

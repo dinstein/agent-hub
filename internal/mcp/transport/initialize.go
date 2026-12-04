@@ -11,17 +11,8 @@ import (
 	"github.com/dinstein/agent-hub/internal/mcp"
 )
 
-// initializeLegacy performs the ≤ 2025-11-25 MCP handshake over an
-// already-connected transport: it proposes a legacy version and validates
-// the server's protocolVersion against the supported legacy versions (downgrade accepted, anything else is a typed
-// failure satisfying errors.Is(err, mcp.ErrUnsupportedVersion)), and on
-// success sends the notifications/initialized notification.
-//
-// Handshake is the entry point; it lands here when the server does not
-// speak 2026-07-28. The returned InitializeResult carries the negotiated
-// (server) version in ProtocolVersion.
-func initializeLegacy(ctx context.Context, t Transport, clientInfo mcp.Implementation, version string) (*mcp.InitializeResult, error) {
-	params := mcp.InitializeParams{
+func legacyInitializeParams(clientInfo mcp.Implementation, version string) mcp.InitializeParams {
+	return mcp.InitializeParams{
 		ProtocolVersion: version,
 		Capabilities: mcp.ClientCapabilities{
 			// DEPRECATED-UPSTREAM(roots, earliest-removal: 2027-07-28)
@@ -29,9 +20,11 @@ func initializeLegacy(ctx context.Context, t Transport, clientInfo mcp.Implement
 		},
 		ClientInfo: clientInfo,
 	}
-	raw, err := t.Call(ctx, mcp.MethodInitialize, params)
+}
+
+func decodeInitialize(raw json.RawMessage, err error) (*mcp.InitializeResult, error) {
 	if err != nil {
-		return nil, err // already a typed transport / context error
+		return nil, err
 	}
 	var res mcp.InitializeResult
 	if err := json.Unmarshal(raw, &res); err != nil {
@@ -42,9 +35,6 @@ func initializeLegacy(ctx context.Context, t Transport, clientInfo mcp.Implement
 	}
 	if res.ProtocolVersion == mcp.Version2026 {
 		return nil, &Error{Class: ClassFatal, Err: fmt.Errorf("%w: initialize returned stateless version %q", mcp.ErrUnsupportedVersion, res.ProtocolVersion)}
-	}
-	if err := t.Notify(ctx, mcp.NotificationInitialized, nil); err != nil {
-		return nil, err
 	}
 	return &res, nil
 }
@@ -75,10 +65,16 @@ func clientCapabilities2026() mcp.ClientCapabilities {
 // Transport.Call untouched so the caller can distinguish "server answered
 // with an error" (old server — see Handshake) from connection failure.
 func Discover(ctx context.Context, t Transport, clientInfo mcp.Implementation) (*mcp.DiscoverResult, error) {
-	params := mcp.DiscoverParams{
+	return decodeDiscover(t.Call(ctx, mcp.MethodDiscover, discoverParams(clientInfo)))
+}
+
+func discoverParams(clientInfo mcp.Implementation) mcp.DiscoverParams {
+	return mcp.DiscoverParams{
 		Meta: BuildRequestMeta(mcp.Version2026, clientCapabilities2026(), clientInfo),
 	}
-	raw, err := t.Call(ctx, mcp.MethodDiscover, params)
+}
+
+func decodeDiscover(raw json.RawMessage, err error) (*mcp.DiscoverResult, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -114,8 +110,6 @@ type HandshakeResult struct {
 // when a legacy stdio peer silently ignores server/discover.
 const stdioDiscoverTimeout = 5 * time.Second
 
-var errStdioDiscoverTimeout = errors.New("stdio server/discover timed out")
-
 // Handshake negotiates the protocol version with an already-connected
 // transport. It tries server/discover first: a 2026-07-28 server answers it
 // (the version becomes whatever mcp.NegotiateHighest picks), while a server
@@ -127,34 +121,43 @@ var errStdioDiscoverTimeout = errors.New("stdio server/discover timed out")
 // Handshake failures are ClassFatal, same as Initialize: retrying the same
 // handshake cannot succeed, so they must not trip the circuit breaker.
 func Handshake(ctx context.Context, t Transport, clientInfo mcp.Implementation) (*HandshakeResult, error) {
-	probeCtx := ctx
-	if _, stdio := t.(*conn); stdio {
-		var cancel context.CancelFunc
-		probeCtx, cancel = context.WithTimeoutCause(ctx, stdioDiscoverTimeout, errStdioDiscoverTimeout)
-		defer cancel()
+	if c, stdio := t.(*conn); stdio {
+		return c.handshakeStdio(ctx, clientInfo, stdioDiscoverTimeout)
 	}
-	dres, err := Discover(probeCtx, t, clientInfo)
+	dres, err := Discover(ctx, t, clientInfo)
+	v, err := discoveryVersion(t, dres, err)
 	if err != nil {
-		if discoverFallback(err) || (ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) &&
-			context.Cause(probeCtx) == errStdioDiscoverTimeout) {
-			return handshakeLegacy(ctx, t, clientInfo, mcp.ProtocolVersion)
-		}
 		return nil, err
-	}
-	v, err := mcp.NegotiateHighest(dres.SupportedVersions)
-	if err != nil {
-		return nil, &Error{Class: ClassFatal, Err: err}
 	}
 	if v != mcp.Version2026 {
 		return handshakeLegacy(ctx, t, clientInfo, v)
 	}
-	if _, legacySSE := t.(*httpSSE); legacySSE {
+	return handshakeModern(t, clientInfo, dres)
+}
+
+func discoveryVersion(t Transport, dres *mcp.DiscoverResult, err error) (string, error) {
+	if err != nil {
+		if discoverFallback(err) {
+			return mcp.ProtocolVersion, nil
+		}
+		return "", err
+	}
+	v, err := mcp.NegotiateHighest(dres.SupportedVersions)
+	if err != nil {
+		return "", &Error{Class: ClassFatal, Err: err}
+	}
+	if _, legacySSE := t.(*httpSSE); legacySSE && v == mcp.Version2026 {
 		for _, legacy := range mcp.SupportedVersions {
 			if legacy != mcp.Version2026 && slices.Contains(dres.SupportedVersions, legacy) {
-				return handshakeLegacy(ctx, t, clientInfo, legacy)
+				return legacy, nil
 			}
 		}
 	}
+	return v, nil
+}
+
+func handshakeModern(t Transport, clientInfo mcp.Implementation, dres *mcp.DiscoverResult) (*HandshakeResult, error) {
+	v := mcp.Version2026
 	s, ok := t.(negotiatedSetter)
 	if !ok {
 		// The transport cannot inject the per-request _meta the stateless
@@ -173,18 +176,112 @@ func Handshake(ctx context.Context, t Transport, clientInfo mcp.Implementation) 
 	}, nil
 }
 
-// handshakeLegacy adapts the initializeLegacy result to a HandshakeResult.
+// initializeLegacy performs the stateful handshake over a connected transport.
+func initializeLegacy(ctx context.Context, t Transport, clientInfo mcp.Implementation, version string) (*mcp.InitializeResult, error) {
+	res, err := decodeInitialize(t.Call(ctx, mcp.MethodInitialize, legacyInitializeParams(clientInfo, version)))
+	if err != nil {
+		return nil, err
+	}
+	if err := notifyLegacyInitialized(ctx, t); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+func notifyLegacyInitialized(ctx context.Context, t Transport) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return t.Notify(ctx, mcp.NotificationInitialized, nil)
+}
+
 func handshakeLegacy(ctx context.Context, t Transport, clientInfo mcp.Implementation, version string) (*HandshakeResult, error) {
 	res, err := initializeLegacy(ctx, t, clientInfo, version)
 	if err != nil {
 		return nil, err
 	}
+	return legacyHandshakeResult(res), nil
+}
+
+func legacyHandshakeResult(res *mcp.InitializeResult) *HandshakeResult {
 	return &HandshakeResult{
 		Version:      res.ProtocolVersion,
 		Capabilities: res.Capabilities,
 		ServerInfo:   res.ServerInfo,
 		Instructions: res.Instructions,
-	}, nil
+	}
+}
+
+// handshakeStdio gives silent legacy servers an initialize request without
+// losing a slow modern discovery reply. Only a successful initialize can
+// select legacy while discovery is pending, and only the selected legacy
+// handshake sends notifications/initialized.
+func (c *conn) handshakeStdio(ctx context.Context, clientInfo mcp.Implementation, fallbackDelay time.Duration) (*HandshakeResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	discoverID, discover, err := c.sendRequest(mcp.MethodDiscover, discoverParams(clientInfo))
+	if err != nil {
+		return nil, err
+	}
+	defer c.removePending(discoverID)
+
+	timer := time.NewTimer(fallbackDelay)
+	defer timer.Stop()
+	var initialize <-chan *mcp.Response
+	var legacyErr error
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-timer.C:
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			id, replies, err := c.sendRequest(mcp.MethodInitialize, legacyInitializeParams(clientInfo, mcp.ProtocolVersion))
+			if err != nil {
+				return nil, err
+			}
+			defer c.removePending(id)
+			initialize = replies
+		case reply := <-discover:
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			dres, err := decodeDiscover(c.callResult(reply))
+			v, err := discoveryVersion(c, dres, err)
+			if err != nil {
+				return nil, err
+			}
+			if v == mcp.Version2026 {
+				return handshakeModern(c, clientInfo, dres)
+			}
+			if legacyErr != nil {
+				return nil, legacyErr
+			}
+			if initialize == nil {
+				return handshakeLegacy(ctx, c, clientInfo, v)
+			}
+			// Reuse the in-flight initialize. Its response determines the
+			// legacy version, including a downgrade from our first offer.
+			discover = nil
+		case reply := <-initialize:
+			res, err := decodeInitialize(c.callResult(reply))
+			if err == nil {
+				if err := notifyLegacyInitialized(ctx, c); err != nil {
+					return nil, err
+				}
+				return legacyHandshakeResult(res), nil
+			}
+			if discover == nil || reply == nil {
+				return nil, err
+			}
+			// A modern-only server can reject initialize before it has
+			// answered discover. Keep waiting within the caller's deadline.
+			legacyErr = err
+			initialize = nil
+		}
+	}
 }
 
 // discoverFallback reports whether a server/discover failure means "alive

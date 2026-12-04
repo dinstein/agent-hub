@@ -163,3 +163,36 @@ func TestLegacyStdioSilentDiscoverFallsBack(t *testing.T) {
 		t.Fatalf("legacy fallback did not reach the echo tool: %s", out)
 	}
 }
+
+// A modern-only child can still be loading when the legacy fallback begins.
+func TestSlowModernStdioDiscoverySurvivesLegacyFallback(t *testing.T) {
+	dataDir := t.TempDir()
+	script := filepath.Join(t.TempDir(), "slow-modern.json")
+	raw := `{
+		"supportedVersions":["2026-07-28"],
+		"rules":[
+			{"method":"server/discover","actions":[{"kind":"sleep","delay":"6s"},{"kind":"respond"}]},
+			{"method":"initialize","actions":[{"kind":"error","error":{"code":-32601,"message":"modern-only server"}}]}
+		],
+		"tools":[{"def":{"name":"echo","inputSchema":{"type":"object"}}}]
+	}`
+	if err := os.WriteFile(script, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runAgenthub(t, dataDir, "", "server", "add", "slow", "--cmd", fakemcpBin, "--args", script, "--json")
+	out, _ := runAgenthub(t, dataDir, "", "server", "test", "slow", "--timeout", "15s",
+		"--tool", "echo", "--args", `{"marker":"after-slow-discovery"}`, "--json")
+	var data struct {
+		Version string `json:"protocolVersion"`
+		Call    struct {
+			Text    string `json:"text"`
+			IsError bool   `json:"isError"`
+		} `json:"call"`
+	}
+	if err := json.Unmarshal(lastEnvelope(t, out).Data, &data); err != nil {
+		t.Fatal(err)
+	}
+	if data.Version != "2026-07-28" || data.Call.IsError || !strings.Contains(data.Call.Text, "after-slow-discovery") {
+		t.Fatalf("late modern discovery did not reach the echo tool: %s", out)
+	}
+}
