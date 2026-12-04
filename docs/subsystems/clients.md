@@ -16,7 +16,7 @@ Behaviour is driven by the **shape** of the config, not by a branch per product.
 |---|---|---|---|
 | `ShapeServerMap` | a JSON file with `{"mcpServers": {…}}` at the top level | 9 | agy, claude-code, claude-desktop, cursor, windsurf, cline, roo-code, workbuddy, workbuddy-ai |
 | `ShapeNested` | the same map, buried under a key path inside a larger document | 2 | vscode (`mcp.servers`), zed (`context_servers`) |
-| `ShapeTOML` | a TOML document — **detect only, never rewrite** | 1 | codex |
+| `ShapeTOML` | a TOML document with delegated MCP edits | 2 | codex, grok |
 | `ShapeYAML` | a YAML document — **detect only, never rewrite** | 1 | continue |
 | `ShapeRemote` | no config file on this machine at all | 1 | open-webui |
 
@@ -118,7 +118,7 @@ helpful hat. Those clients get detection plus one precise manual snippet, and `C
 with the snippet rather than half-working.
 
 **Delegation: agenthub does not re-encode the document, it asks the tool that owns the format.** A row
-may carry a `delegate`, and codex does, so `Connect` runs `codex mcp add` instead of printing advice.
+may carry a `delegate`. Codex runs `codex mcp add`, and Grok Build runs `grok mcp add`.
 Three properties make it delegation rather than a shrug: the file is **backed up first**, exactly as
 agenthub's own writes are; the result is **verified by re-reading it**, so a CLI that exits 0 having
 written nothing is a failure; and a delegate that is absent, fails or leaves the wrong state **falls
@@ -126,6 +126,12 @@ back to the instructions** rather than reporting a success nobody checked. Execu
 invocation (`--manual`) or per machine (`AGENTHUB_NO_CLIENT_CLI=1`), and the environment can only ever
 **forbid** it — a variable that could switch execution back on for a caller that passed `NoDelegate`
 would let a program run other programs behind its caller's back.
+
+Grok Build uses `~/.grok/config.toml` or `$GROK_HOME/config.toml` for user settings and
+`<workspace>/.grok/config.toml` for project settings. Each delegated edit passes the selected scope,
+including removals. An unrecognized target, an unreadable config, or a server named `agenthub`
+owned by someone else causes the operation to refuse the edit.
+[Official Grok Build MCP configuration](https://docs.grok.com/build/features/mcp-servers)
 
 ## The JSONC splice
 
@@ -167,10 +173,9 @@ back up what it observed.
 
 ## Reading a format we will not write
 
-A row may carry `readTable`, and codex does: `scanTOMLServers` answers "is our entry in here?" for
-`~/.codex/config.toml` while `Connect` still refuses it. Refusing to read bought nothing — it made
-`client ls` say "?" for a plainly connected client, and made doctor assert "no agenthub gateway entry"
-about a file it had never opened.
+The Codex and Grok Build rows set `readTable` to `mcp_servers`. The scanner lets `client ls` report
+the owned entry and verifies the result of a delegated edit. An absent Grok user file allows disconnect to check the project file. An unrecognized or unreadable
+file leaves connection status unknown and refuses edits.
 
 The scanner models exactly `[mcp_servers.NAME]` tables and the four keys agenthub uses, and **refuses
 the whole document** on anything else: array-of-tables, an inline `mcp_servers = {…}`, an unterminated
@@ -184,22 +189,19 @@ one implementation for every format.
 `ConnectSnippet` is the seam that keeps `--dry-run` and the writer agreed, and it holds for what it
 builds: the **entry**, command and args. The **key path around it** is not part of that seam.
 `ConnectPlan.Human` prints a fixed `{"mcpServers":{"agenthub":…}}` envelope for every row, while the
-writer places the entry at the row's own `section`. Nine of the fourteen rows do use a top-level
-`mcpServers` and the preview is exact for them; five do not:
+writer places the entry at the row's own `section`. Nine of the fifteen rows use a top-level
+`mcpServers`. The other six use the formats below.
 
 | Row | Where the entry actually goes | What the preview shows |
 |---|---|---|
 | `vscode` | `mcp.servers` (user) / `servers` (project) | `mcpServers` |
 | `zed` | `context_servers` | `mcpServers` |
-| `codex` | a TOML `[mcp_servers.agenthub]` table | a JSON object |
+| `codex`, `grok` | a TOML `[mcp_servers.agenthub]` table | a JSON object |
 | `continue` | a YAML `mcpServers` **list** of `{name, command, args}` | a JSON **map** |
 | `open-webui` | nowhere — no local file exists | a JSON object |
 
-The writes themselves are correct: connecting vscode lands in `mcp.servers` and zed in
-`context_servers`, and the last three refuse `Connect` and print their own `manual` snippet, which is
-right in each format. It is only the previewed envelope that is generic — and `clientTarget`'s
-not-supported hint sends people to `--dry-run` as the way to "preview the snippet for any client",
-which is exactly the reader who would paste a JSON object into `config.toml`.
+Use the preview for the entry and destination path. For the TOML or YAML to paste, run
+`client connect <id> --manual` and use the fragment it prints.
 
 Fixing it means giving the renderer the row's `section` and, for the three non-JSON rows, the `manual`
 snippet the refusal path already builds. That changes what a command prints, which is a feature branch

@@ -2,6 +2,7 @@ package clients
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -61,6 +62,8 @@ type locSpec struct {
 	// writing the gateway entry into a file the client does not read is
 	// worse than reporting there is nowhere to write.
 	home map[string]locPath
+	// dirEnv can override the directory containing the user config file.
+	dirEnv string
 }
 
 // pathBase names the directory a user-level path hangs off. Windows keeps
@@ -253,6 +256,20 @@ var specs = []clientSpec{
 		delegate: codexCLI,
 	},
 	{
+		id:      "grok",
+		name:    "Grok Build CLI",
+		nonJSON: ShapeTOML,
+		locs: []locSpec{
+			{placement: Project, rel: []string{".grok", "config.toml"}},
+			{placement: User, home: sameOnAll(".grok", "config.toml"), dirEnv: grokHomeEnv},
+		},
+		readTable: "mcp_servers",
+		note:      "Grok Build stores MCP servers in TOML. Edit the indicated file using the fragment below.",
+		manual:    tomlSnippet,
+		removal:   tomlRemoval,
+		delegate:  grokCLI,
+	},
+	{
 		id:      "continue",
 		name:    "Continue",
 		nonJSON: ShapeYAML,
@@ -317,11 +334,19 @@ func (s *clientSpec) resolve(t *Table, baseDir string) []Location {
 			if !ok {
 				continue
 			}
-			base, ok := t.userBase(lp.base)
-			if !ok {
-				continue
+			if dir := os.Getenv(l.dirEnv); l.dirEnv != "" && dir != "" {
+				override, err := filepath.Abs(dir)
+				if err != nil {
+					continue
+				}
+				path = filepath.Join(override, lp.seg[len(lp.seg)-1])
+			} else {
+				base, ok := t.userBase(lp.base)
+				if !ok {
+					continue
+				}
+				path = filepath.Join(append([]string{base}, lp.seg...)...)
 			}
-			path = filepath.Join(append([]string{base}, lp.seg...)...)
 			if p, ok := s.redirect(t, path); ok {
 				path = p
 			}
@@ -409,17 +434,14 @@ func (s *clientSpec) locationFor(t *Table, baseDir, path string) Location {
 
 // --- manual snippets -------------------------------------------------
 
-// tomlSnippet renders the codex path: the client's own CLI first, then the
-// fragment to paste.
-//
-// The CLI line leads because it is the one that cannot go wrong — codex
-// writes its own TOML, so nobody has to hand-place a table in a file that
-// already has 200 lines of them. The fragment stays for the case where
-// codex is not on PATH, or the user wants to see exactly what will land.
+// tomlSnippet prints a fragment for the selected TOML file. Codex also
+// gets its user-level command. Grok's command depends on the placement.
 func tomlSnippet(s *clientSpec, e Entry) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "codex mcp add %s -- %s %s\n", entryName, e.Command, strings.Join(e.Args, " "))
-	b.WriteString("\n# or, by hand:\n")
+	if !s.delegate.scoped {
+		fmt.Fprintf(&b, "%s mcp add %s -- %s %s\n", s.delegate.bin, entryName, e.Command, strings.Join(e.Args, " "))
+		b.WriteString("\n# or, by hand:\n")
+	}
 	fmt.Fprintf(&b, "[mcp_servers.%s]\n", entryName)
 	fmt.Fprintf(&b, "command = %q\n", e.Command)
 	fmt.Fprintf(&b, "args = [%s]\n", quoteJoin(e.Args))
@@ -439,12 +461,13 @@ func yamlSnippet(s *clientSpec, e Entry) string {
 	return b.String()
 }
 
-// tomlRemoval renders how to take the codex entry out again.
+// tomlRemoval renders how to take an entry out of the selected TOML file.
 func tomlRemoval(s *clientSpec, name string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "codex mcp remove %s\n", name)
-	fmt.Fprintf(&b, "\n# or, by hand: delete the [mcp_servers.%s] table.\n", name)
-	return b.String()
+	if s.delegate.scoped {
+		return fmt.Sprintf("# delete the [mcp_servers.%s] table.\n", name)
+	}
+	return fmt.Sprintf("%s mcp remove %s\n\n# or, by hand: delete the [mcp_servers.%s] table.\n",
+		s.delegate.bin, name, name)
 }
 
 // yamlRemoval renders how to take the continue entry out again.

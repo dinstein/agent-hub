@@ -94,7 +94,7 @@ func TestTableCoversTheEcosystem(t *testing.T) {
 	want := []string{
 		"agy", "claude-code", "claude-desktop", "cursor", "windsurf", "vscode",
 		"cline", "roo-code", "zed", "workbuddy", "workbuddy-ai",
-		"continue", "codex", "open-webui",
+		"continue", "codex", "grok", "open-webui",
 	}
 	ids := e.tbl.IDs()
 	got := map[string]bool{}
@@ -541,6 +541,7 @@ func contains(haystack, needle string) bool { return strings.Contains(haystack, 
 // the row where that distinction bites — it is .config/zed on macOS and
 // Linux and %APPDATA%\Zed on Windows.
 func TestWindowsUserPathsAreTheOnesClientsRead(t *testing.T) {
+	t.Setenv("GROK_HOME", "")
 	e := newEnv(t, "darwin")
 	roaming := filepath.Join(e.home, "AppData", "Roaming")
 	w := clients.New(clients.Options{
@@ -561,6 +562,7 @@ func TestWindowsUserPathsAreTheOnesClientsRead(t *testing.T) {
 		{"workbuddy", filepath.Join(e.home, ".workbuddy", "mcp.json")},
 		{"workbuddy-ai", filepath.Join(e.home, ".workbuddy-ai", "mcp.json")},
 		{"codex", filepath.Join(e.home, ".codex", "config.toml")},
+		{"grok", filepath.Join(e.home, ".grok", "config.toml")},
 		{"continue", filepath.Join(e.home, ".continue", "config.yaml")},
 	} {
 		f, ok := w.Lookup(tc.id)

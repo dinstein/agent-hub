@@ -90,6 +90,86 @@ func TestDelegateConnectRunsTheClientsOwnCLI(t *testing.T) {
 	}
 }
 
+func TestGrokDelegateTargetsRequestedScope(t *testing.T) {
+	e := newEnv(t, "darwin")
+	grokHome := filepath.Join(e.home, "custom-grok")
+	t.Setenv("GROK_HOME", grokHome)
+	binDir := t.TempDir()
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	fake := `#!/bin/sh
+set -eu
+test "$1" = mcp && test "$3" = --scope
+op="$2"
+case "$4" in
+  user) cfg="$GROK_HOME/config.toml" ;;
+  project) cfg="$PWD/.grok/config.toml" ;;
+  *) exit 2 ;;
+esac
+mkdir -p "$(dirname "$cfg")"
+export FAKE_CODEX_CONFIG="$cfg"
+shift 4
+set -- mcp "$op" "$@"
+` + strings.TrimPrefix(workingCodex, "#!/bin/sh\n")
+	bin := filepath.Join(binDir, "grok")
+	write(t, bin, fake)
+	if err := os.Chmod(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tbl := clients.New(clients.Options{GOOS: "darwin", Home: e.home, BackupDir: e.backups})
+	f, ok := tbl.Lookup("grok")
+	if !ok {
+		t.Fatal("grok missing from client table")
+	}
+
+	user := filepath.Join(grokHome, "config.toml")
+	project := filepath.Join(e.project, ".grok", "config.toml")
+	if got := f.DefaultPath(e.project); got != user {
+		t.Fatalf("default path = %q, want %q", got, user)
+	}
+	if got := f.PathFor(e.project, clients.Project); got != project {
+		t.Fatalf("project path = %q, want %q", got, project)
+	}
+	for _, path := range []string{user, project} {
+		res, err := f.Connect(path, entry("grok"))
+		if err != nil || !res.Changed {
+			t.Fatalf("connect %s: (%+v, %v)", path, res, err)
+		}
+	}
+	const owned = `args = ["connect", "--client", "grok"]`
+	if !strings.Contains(read(t, user), owned) || !strings.Contains(read(t, project), owned) {
+		t.Fatal("expected native gateway entries in both scopes")
+	}
+
+	res, err := f.Disconnect(project)
+	if err != nil || len(res.Removed) != 1 {
+		t.Fatalf("disconnect project: (%+v, %v)", res, err)
+	}
+	if strings.Contains(read(t, project), owned) || !strings.Contains(read(t, user), owned) {
+		t.Fatal("project disconnect must only clear the project entry")
+	}
+
+	const foreign = "[mcp_servers.agenthub]\ncommand = 'another-server'\n"
+	write(t, project, foreign)
+	var refusal *clients.UnsupportedError
+	if _, err := f.Connect(project, entry("grok")); !errors.As(err, &refusal) {
+		t.Fatalf("connect on a foreign agenthub name: got %v, want refusal", err)
+	}
+	if got := read(t, project); got != foreign {
+		t.Fatalf("foreign server was changed: %s", got)
+	}
+
+	other := filepath.Join(e.project, "custom.toml")
+	if _, err := f.Connect(other, entry("grok")); !errors.As(err, &refusal) {
+		t.Fatalf("connect to an unsupported path: got %v, want refusal", err)
+	}
+	if _, err := f.Disconnect(user); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(read(t, user), owned) {
+		t.Fatal("user disconnect left the entry in place")
+	}
+}
+
 func TestDelegateDisconnectRunsTheClientsOwnCLI(t *testing.T) {
 	e := newEnv(t, "darwin")
 	cfg := filepath.Join(e.home, ".codex", "config.toml")

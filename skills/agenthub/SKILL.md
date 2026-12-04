@@ -136,12 +136,11 @@ agenthub client disconnect claude-code
 - The entry runs `agenthub connect --client <id>` — **servers added later need no client changes.**
 - **The client must be restarted** — an unrestarted client looks exactly like a broken gateway.
 
-**Writability by format:** JSON and JSONC/comment-header files (VS Code settings.json, Zed) are written — JSONC is spliced to preserve comments, key order, and indentation. TOML, YAML, and fileless shapes are not written: `codex`, `continue`, `open-webui`. For those, the **real `client connect`** (not `--dry-run`) exits 1 and prints the fragment in the client's own format.
+AgentHub edits JSON and JSONC directly. For JSONC it preserves comments, key order, and indentation.
 
-Exceptions:
-- **codex** actually succeeds: runs `codex mcp add`; needs `codex` on PATH, else exits 1 and prints what to run. `--manual` or `AGENTHUB_NO_CLIENT_CLI=1` prints instructions instead.
-- **open-webui**: no file; you get an HTTP endpoint to register on its side.
-- **continue**: neither read nor written; entry goes in by hand.
+- **codex** and **grok** use the client's own `mcp add` command. Install the client on PATH to enable delegation. Use `--manual` or `AGENTHUB_NO_CLIENT_CLI=1` for manual instructions.
+- **open-webui** uses the HTTP endpoint shown by `client connect open-webui`.
+- **continue** uses the YAML fragment shown by `client connect continue`.
 
 **Hand the client this skill too** — the binary carries the copy that matches it, so no tap or checkout is needed:
 

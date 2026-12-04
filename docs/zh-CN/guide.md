@@ -129,11 +129,13 @@ agenthub client ls                  # 谁接好了，谁在哪个 profile 上
 `server test` 是唯一一个**证明**而不是**汇报**的检查：它真的去连，所以通过意味着凭据、传输和 server 本身
 此刻都是好的。`server inspect --tools` 列的是上一次接触时记录下来的内容，所以它秒回，也因此可能过期。
 
-`client connect` 改的是你客户端自己的配置文件，其中两个客户端有特殊处理。Zed 和 VS Code 用的是 JSONC
+`client connect` 改的是你客户端自己的配置文件，写入方式取决于配置格式。Zed 和 VS Code 用的是 JSONC
 （带注释的 JSON），所以 agenthub 只改自己那一条的字节：注释、键顺序和排版原样保留；如果这次编辑无法被证明
-正确，它会拒绝并告诉你该粘贴什么。Codex 它根本不写，因为重新编码 TOML 会毁掉注释和排版；
-`client connect codex` 会替你运行 `codex mcp add`，先备份文件、事后再读回来核对。加 `--manual`
-可以让 agenthub 只打印命令而不执行。
+正确，它会拒绝并告诉你该粘贴什么。`client connect codex` 和 `client connect grok` 会调用
+对应客户端的 `mcp add` 命令，先备份文件，事后再读取核对。加 `--manual` 可以查看手动配置方法。
+
+`client connect grok` 默认配置用户级 MCP。配置当前项目时加 `--placement project`。
+Grok Build 启动项目级 MCP 服务前需要信任该工作区。
 
 用 `agenthub client connect agy` 接入 Antigravity CLI。如果 Gemini CLI 原先绑定了 profile，
 先运行 `agenthub client bind agy <profile>`，让 Antigravity 使用同一个 profile。

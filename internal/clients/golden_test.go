@@ -209,6 +209,10 @@ func TestManualSnippetGolden(t *testing.T) {
 command = "/opt/agenthub/bin/agenthub"
 args = ["connect", "--client", "codex"]
 `,
+		"grok": `[mcp_servers.agenthub]
+command = "/opt/agenthub/bin/agenthub"
+args = ["connect", "--client", "grok"]
+`,
 		"continue": `mcpServers:
   - name: agenthub
     command: "/opt/agenthub/bin/agenthub"

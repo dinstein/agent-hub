@@ -94,7 +94,7 @@ func (r DisconnectResult) Human(w io.Writer) error {
 // Where that entry is placed is NOT part of the seam, and does drift:
 // ConnectPlan.Human wraps it in a fixed `{"mcpServers":{"agenthub":…}}`
 // envelope while the writer places it at the row's own section — `mcp.servers`
-// for vscode, `context_servers` for zed — and three rows have no JSON document
+// for vscode, `context_servers` for zed — and four rows have no JSON document
 // to place it in at all. See clients.md, "The preview is not the placement".
 //
 // The entry carries the client identity and nothing else. A profile is bound

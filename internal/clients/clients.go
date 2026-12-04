@@ -12,9 +12,9 @@
 //   - ShapeNested     — the same name→entry map, reached through a key path
 //     inside a larger JSON document (vscode: "mcp"."servers"; zed:
 //     "context_servers"; vscode workspace: "servers").
-//   - ShapeTOML / ShapeYAML — non-JSON documents (codex, continue). Probed
-//     only: agenthub reports that they exist and hands back a manual
-//     snippet. It never rewrites a format it cannot round-trip losslessly.
+//   - ShapeTOML / ShapeYAML — non-JSON documents (codex, grok, continue).
+//     AgentHub delegates TOML edits to the client CLI when available and
+//     provides manual snippets for TOML and YAML.
 //   - ShapeRemote     — no local file at all (open-webui talks MCP over
 //     HTTP). Nothing to detect, nothing to write.
 //

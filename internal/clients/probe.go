@@ -4,11 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"os"
 	"slices"
 )
 
 // probeFormat implements Format for the shapes agenthub deliberately does
-// not rewrite: TOML (codex), YAML (continue) and fileless remote clients
+// not rewrite: TOML (codex and grok), YAML (continue) and fileless remote clients
 // (open-webui).
 //
 // The rule behind this class: agenthub only rewrites documents it can
@@ -60,35 +61,48 @@ func (f *probeFormat) ManualSnippet(entry Entry) string {
 // This is the same "already up to date" the writable clients report.
 func (f *probeFormat) Connect(path string, entry Entry) (Result, error) {
 	path = f.resolvePath(path)
-	name, found, ok := f.ownedEntry(path)
-	if ok && found != nil && found.command == entry.Command && slices.Equal(found.args, entry.Args) {
+	entries, ok := f.readEntries(path)
+	name, found := f.findOwnedEntry(entries)
+	if found != nil && !found.disabled && found.command == entry.Command && slices.Equal(found.args, entry.Args) {
 		return Result{Path: path, Changed: false}, nil
 	}
-	if f.spec.delegate == nil || !f.tbl.delegationEnabled() {
+	cli := f.spec.delegate
+	if cli == nil || !f.tbl.delegationEnabled() || !ok {
 		return Result{}, f.refuse("connect", path, entry, name)
 	}
 
-	// A stale entry is replaced, not duplicated: `mcp add` on a name that
-	// already exists is an error in every CLI worth delegating to.
-	var args []string
-	if ok && found != nil {
-		args = f.spec.delegate.remove(name)
-		if _, _, err := f.runDelegate("connect", path, args); err != nil {
-			return Result{}, f.delegationFailed(err, "connect", entry)
-		}
+	target := entryName
+	if cli.upsert && found != nil {
+		target = name
 	}
-	args = f.spec.delegate.add(entryName, entry)
-	backup, cmd, err := f.runDelegate("connect", path, args)
+	if _, exists := entries[target]; exists && target != name {
+		err := f.refuse("connect", path, entry, name)
+		err.Snippet = "The name agenthub already belongs to another entry. Choose an unused name for the gateway table.\n\n" + err.Snippet
+		return Result{}, err
+	}
+	var backup string
+	if found != nil && !cli.upsert {
+		firstBackup, _, err := f.runDelegate("connect", path, cli.remove(name))
+		if err != nil {
+			return Result{}, f.delegationFailed(err, "connect", path, entry, name)
+		}
+		backup = firstBackup
+	}
+	addBackup, cmd, err := f.runDelegate("connect", path, cli.add(target, entry))
 	if err != nil {
-		return Result{}, f.delegationFailed(err, "connect", entry)
+		return Result{}, f.delegationFailed(err, "connect", path, entry, name)
+	}
+	if backup == "" {
+		backup = addBackup
 	}
 	// Verify rather than assume. An exit status is the delegate's opinion
 	// about its own success; the file is the fact.
-	if _, after, readOK := f.ownedEntry(path); !readOK || after == nil ||
-		after.command != entry.Command || !slices.Equal(after.args, entry.Args) {
+	afterEntries, readOK := f.readEntries(path)
+	after, exists := afterEntries[target]
+	if !readOK || !exists || after.disabled || after.command != entry.Command || !slices.Equal(after.args, entry.Args) {
 		return Result{}, f.delegationFailed(&DelegateError{
 			Client: f.spec.id, Op: "connect", Command: cmd,
-		}, "connect", entry)
+		}, "connect", path, entry, name)
 	}
 	return Result{Path: path, Backup: backup, Changed: true}, nil
 }
@@ -103,21 +117,32 @@ func (f *probeFormat) Connect(path string, entry Entry) (Result, error) {
 // differently.
 func (f *probeFormat) Disconnect(path string) (Result, error) {
 	path = f.resolvePath(path)
-	name, found, ok := f.ownedEntry(path)
-	if ok && found == nil {
-		return Result{}, &NotConnectedError{Path: path}
-	}
-	if f.spec.delegate == nil || !f.tbl.delegationEnabled() || !ok {
+	entries, ok := f.readEntries(path)
+	name, found := f.findOwnedEntry(entries)
+	cli := f.spec.delegate
+	if cli == nil || !ok {
 		return Result{}, f.refuse("disconnect", path, Entry{}, name)
 	}
-	backup, cmd, err := f.runDelegate("disconnect", path, f.spec.delegate.remove(name))
-	if err != nil {
-		return Result{}, f.delegationFailed(err, "disconnect", Entry{})
+	// Grok can fall back from an absent user file to its project file.
+	// Keep the manual removal hint for a missing single-scope config.
+	if entries == nil && !cli.scoped {
+		return Result{}, f.refuse("disconnect", path, Entry{}, name)
 	}
-	if _, after, readOK := f.ownedEntry(path); !readOK || after != nil {
+	if found == nil {
+		return Result{}, &NotConnectedError{Path: path}
+	}
+	if !f.tbl.delegationEnabled() {
+		return Result{}, f.refuse("disconnect", path, Entry{}, name)
+	}
+	backup, cmd, err := f.runDelegate("disconnect", path, cli.remove(name))
+	if err != nil {
+		return Result{}, f.delegationFailed(err, "disconnect", path, Entry{}, name)
+	}
+	afterEntries, readOK := f.readEntries(path)
+	if _, exists := afterEntries[name]; !readOK || exists {
 		return Result{}, f.delegationFailed(&DelegateError{
 			Client: f.spec.id, Op: "disconnect", Command: cmd,
-		}, "disconnect", Entry{})
+		}, "disconnect", path, Entry{}, name)
 	}
 	return Result{Path: path, Backup: backup, Removed: []string{name}}, nil
 }
@@ -126,14 +151,14 @@ func (f *probeFormat) Disconnect(path string) (Result, error) {
 // tells the user how to do it themselves. A delegate that is not installed
 // is not a failure at all — it is the manual path, which is what agenthub
 // did before it could delegate.
-func (f *probeFormat) delegationFailed(err error, op string, entry Entry) error {
+func (f *probeFormat) delegationFailed(err error, op, path string, entry Entry, name string) error {
+	manual := f.refuse(op, path, entry, name)
 	var de *DelegateError
 	if errors.As(err, &de) {
-		de.Snippet = f.refuse(op, f.DefaultPath(""), entry, "").Snippet
+		de.Snippet = manual.Snippet
 		return de
 	}
-	// LookPath failed, or the backup did: fall back to instructions.
-	return f.refuse(op, f.DefaultPath(""), entry, "")
+	return manual
 }
 
 // orEntryName falls back to the name agenthub would have used.
@@ -151,23 +176,23 @@ func (f *probeFormat) resolvePath(path string) string {
 	return path
 }
 
-// ownedEntry looks for agenthub's own entry in a probe-only file.
-//
-// ok is false when nothing was read — a shape with no reader, an
-// unreadable or unmodelled file. Callers MUST NOT treat that as absence:
-// it is why the answer is three-valued and not a bool.
-func (f *probeFormat) ownedEntry(path string) (name string, entry *tomlEntry, ok bool) {
+// readEntries distinguishes a missing file from an unreadable or
+// unmodelled document. The latter refuses any delegated edit.
+func (f *probeFormat) readEntries(path string) (map[string]tomlEntry, bool) {
 	if f.spec.readTable == "" || path == "" {
-		return "", nil, false
+		return nil, false
 	}
 	data, err := readLimited(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, true
+	}
 	if err != nil {
-		return "", nil, false
+		return nil, false
 	}
-	entries, scanned := scanTOMLServers(data, f.spec.readTable)
-	if !scanned {
-		return "", nil, false
-	}
+	return scanTOMLServers(data, f.spec.readTable)
+}
+
+func (f *probeFormat) findOwnedEntry(entries map[string]tomlEntry) (string, *tomlEntry) {
 	names := slices.Sorted(maps.Keys(entries))
 	for _, n := range names {
 		e := entries[n]
@@ -177,9 +202,9 @@ func (f *probeFormat) ownedEntry(path string) (name string, entry *tomlEntry, ok
 		if err != nil || !ownedBy(raw, f.spec.id) {
 			continue
 		}
-		return n, &e, true
+		return n, &e
 	}
-	return "", nil, true
+	return "", nil
 }
 
 // refuse builds the refusal for one operation. The snippet is the whole

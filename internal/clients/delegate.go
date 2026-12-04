@@ -2,9 +2,12 @@ package clients
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -40,10 +43,18 @@ type clientCLI struct {
 	// result, because "which program did you run on my behalf" must be
 	// answerable after the fact.
 	bin string
-	// add and remove build the argument vectors. No shell is involved
-	// anywhere: the arguments reach execve as written.
-	add    func(name string, e Entry) []string
-	remove func(name string) []string
+	// scoped uses explicit user or project scope when editing Grok's files.
+	scoped bool
+	// upsert means mcp add can update an owned entry in a single write.
+	upsert bool
+}
+
+func (c *clientCLI) add(name string, e Entry) []string {
+	return append([]string{"mcp", "add", name, "--", e.Command}, e.Args...)
+}
+
+func (c *clientCLI) remove(name string) []string {
+	return []string{"mcp", "remove", name}
 }
 
 // DelegateError reports that the client's own CLI was run and did not
@@ -91,20 +102,43 @@ func (f *probeFormat) runDelegate(op, path string, args []string) (backup string
 	if lookErr != nil {
 		return "", nil, lookErr
 	}
+	var dir string
+	var env []string
+	if cli.scoped {
+		target, absErr := filepath.Abs(path)
+		if absErr != nil {
+			return "", nil, absErr
+		}
+		parent := filepath.Dir(target)
+		scope := User
+		if target == f.PathFor("", User) {
+			env = append(os.Environ(), grokHomeEnv+"="+parent)
+		} else {
+			dir = filepath.Dir(parent)
+			scope = Project
+			if target != f.PathFor(dir, Project) {
+				return "", nil, fmt.Errorf("no Grok CLI scope writes to %q", target)
+			}
+		}
+		args = slices.Insert(args, 2, "--scope", string(scope))
+	}
 	cmd = append([]string{bin}, args...)
 
-	// Back up before handing the file to anyone else. A delegate is still
-	// something editing the user's configuration, and agenthub's undo does
-	// not get weaker just because it is not the one writing.
-	if data, readErr := os.ReadFile(path); readErr == nil {
+	// A failed read or backup leaves the file untouched.
+	switch data, readErr := readLimited(path); {
+	case readErr == nil:
 		if backup, err = f.tbl.backup(f.spec.id, path, data); err != nil {
 			return "", cmd, err
 		}
+	case !errors.Is(readErr, os.ErrNotExist):
+		return "", cmd, readErr
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), delegateTimeout)
 	defer cancel()
 	c := exec.CommandContext(ctx, bin, args...)
+	c.Dir = dir
+	c.Env = env
 	// No stdin: a delegate that wants to ask a question must fail instead
 	// of hanging on a terminal that may not be there.
 	c.Stdin = nil
@@ -119,14 +153,9 @@ func (f *probeFormat) runDelegate(op, path string, args []string) (backup string
 	return backup, cmd, nil
 }
 
-// codexCLI drives `codex mcp add|remove`, which is how codex's own
-// documentation tells a user to edit that file.
-var codexCLI = &clientCLI{
-	bin: "codex",
-	add: func(name string, e Entry) []string {
-		return append([]string{"mcp", "add", name, "--", e.Command}, e.Args...)
-	},
-	remove: func(name string) []string {
-		return []string{"mcp", "remove", name}
-	},
-}
+const grokHomeEnv = "GROK_HOME"
+
+var (
+	codexCLI = &clientCLI{bin: "codex"}
+	grokCLI  = &clientCLI{bin: "grok", scoped: true, upsert: true}
+)

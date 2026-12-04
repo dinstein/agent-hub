@@ -141,13 +141,15 @@ agenthub client ls                  # who is wired up, and who is on which profi
 a pass means credentials, transport and the server itself all work right now. `server inspect --tools`
 lists what was recorded at the last contact, which is why it answers instantly and can be stale.
 
-`client connect` edits your client's own config file, and two clients get special handling. Zed and
+`client connect` edits your client's own config file, with format-specific handling. Zed and
 VS Code keep theirs as JSONC — JSON with comments — so agenthub edits only the bytes of its own entry:
 comments, key order and formatting come back exactly as they were, and if the edit cannot be proved
-correct it refuses and tells you what to paste instead. Codex it does not write at all, because
-re-encoding TOML would cost you the comments and layout; `client connect codex` runs `codex mcp add` for
-you, backing the file up first and reading it back after. Pass `--manual` to have agenthub print the
-command rather than run it.
+correct it refuses and tells you what to paste instead. `client connect codex` and
+`client connect grok` use each client's `mcp add` command, backing up the configuration first and
+reading it back afterward. Use `--manual` for manual setup instructions.
+
+`client connect grok` uses Grok Build's user configuration by default. Pass `--placement project`
+to configure the workspace. Grok Build requires workspace trust before starting project MCP servers.
 
 Set up Antigravity CLI with `agenthub client connect agy`. If you used a profile with Gemini CLI,
 bind Antigravity to that profile first with `agenthub client bind agy <profile>`.
