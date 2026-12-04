@@ -469,7 +469,9 @@ func (d Deps) dialStdio(ctx context.Context, spec Spec) (transport.Transport, er
 		// finds itself through transport.DockerBinary's own fallback table.
 		childEnv = widenPATHIfNeeded(childEnv, spec.Command, env, d.LoginPATH)
 	}
+	logger := boundServerLog(d.Log, spec)
 	cfg := transport.StdioConfig{
+		Logger:  logger,
 		Command: spec.Command,
 		Args:    spec.Args,
 		Env:     childEnv,
@@ -508,7 +510,7 @@ func (d Deps) dialStdio(ctx context.Context, spec Spec) (transport.Transport, er
 	if spec.Docker != nil {
 		runtime = "docker"
 	}
-	boundServerLog(d.Log, spec).Info("spawning a stdio downstream",
+	logger.Info("spawning a stdio downstream",
 		"runtime", runtime, "command", spec.Command,
 		"args", strings.Join(spec.Args, " "), "cwd", spec.Cwd)
 

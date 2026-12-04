@@ -233,6 +233,9 @@ func (c *conn) handshakeStdio(ctx context.Context, clientInfo mcp.Implementation
 	for {
 		select {
 		case <-ctx.Done():
+			if legacyErr != nil {
+				return nil, errors.Join(ctx.Err(), legacyErr)
+			}
 			return nil, ctx.Err()
 		case <-timer.C:
 			if err := ctx.Err(); err != nil {
@@ -246,6 +249,9 @@ func (c *conn) handshakeStdio(ctx context.Context, clientInfo mcp.Implementation
 			initialize = replies
 		case reply := <-discover:
 			if err := ctx.Err(); err != nil {
+				if legacyErr != nil {
+					return nil, errors.Join(err, legacyErr)
+				}
 				return nil, err
 			}
 			raw, err := c.callResult(reply)

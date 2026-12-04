@@ -101,7 +101,8 @@ compatibility path applies to servers retaining the legacy wire binding.
 JSON-RPC frame). Connection loss, 5xx, an oversized frame and cancellation all propagate unchanged —
 falling back there would hide a real failure behind a second handshake attempt. After five seconds
 of stdio discovery silence, send `initialize` while keeping the original discovery request pending
-under the caller's connection deadline. A slow modern peer can still complete discovery even if it
+under the caller's connection deadline. If discovery never responds, expiry retains any
+fallback rejection in the reported error. A slow modern peer can still complete discovery even if it
 rejects the legacy request. A successful legacy reply can complete the handshake for a silent legacy
 peer, and only the selected legacy handshake sends `notifications/initialized`. Caller cancellation
 and transport failure still propagate.
@@ -131,7 +132,10 @@ not consume circuit-breaker budget.
 When the list-change callback is attached to a modern stdio connection, the transport opens a
 `subscriptions/listen` request for tool-list changes. The read loop delivers a change only after
 a matching acknowledgment that includes the requested type, and only while that request ID
-is active. A replacement child gets a new subscription. Legacy stdio delivers changes inline
+is active. After a successful completion of an acknowledged tool subscription, the transport
+waits before opening a new request. The new acknowledgment schedules a re-list to cover changes
+during the gap. A rejection or completion without an accepted tool filter is logged and ends
+the listener. A replacement child gets a new subscription. Legacy stdio delivers changes inline
 without the subscription exchange.
 
 On the upstream stdio face, each modern listen request is acknowledged before any correlated

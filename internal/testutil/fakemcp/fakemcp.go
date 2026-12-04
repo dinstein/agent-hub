@@ -167,6 +167,8 @@ const (
 	// ActListen acknowledges a subscriptions/listen request and keeps it open.
 	// Subsequent notify-instead actions correlate their events with its ID.
 	ActListen ActionKind = "listen"
+	// ActCompleteListen ends the current listen request without closing the pipe.
+	ActCompleteListen ActionKind = "complete-listen"
 	// ActStorm sends Count (default 5) notifications of Method (default
 	// notifications/tools/list_changed) spaced Delay apart.
 	ActStorm ActionKind = "storm"

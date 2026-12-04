@@ -2,6 +2,7 @@ package transport
 
 import (
 	"fmt"
+	"log/slog"
 	"os/exec"
 	"time"
 
@@ -37,6 +38,9 @@ type StdioConfig struct {
 	// resolving against this process's.
 	Env []string
 	Cwd string
+
+	// Logger receives transport diagnostics. Nil discards them.
+	Logger *slog.Logger
 
 	// Docker selects the container runtime (docs/subsystems/protocol.md). nil — the
 	// default, and what every registry entry without a `runtime` field
@@ -89,7 +93,7 @@ func SpawnStdio(cfg StdioConfig) (Transport, error) {
 	cmd := exec.Command(command, cfg.Args...)
 	cmd.Dir = cfg.Cwd
 	cmd.Env = cfg.Env
-	return launch(cmd, cfg.Command, nil, nil)
+	return launch(cmd, cfg.Command, cfg.Logger, nil, nil)
 }
 
 // screen runs the injected spawn-guard predicate. A rejection is ClassFatal:
@@ -125,7 +129,7 @@ func screen(fn func(string, []string, []string) error, command string, args, env
 // Invariant (os/exec pipe contract): cmd.Wait must not run before every
 // stdout read has finished, so reaping is keyed off the read loop ending.
 // The read loop always ends once the process dies (stdout EOF).
-func launch(cmd *exec.Cmd, what string, diagnose func(string) string, cleanup func()) (Transport, error) {
+func launch(cmd *exec.Cmd, what string, logger *slog.Logger, diagnose func(string) string, cleanup func()) (Transport, error) {
 	ring := newTailBuffer(stderrTailSize)
 	cmd.Stderr = ring
 
@@ -151,6 +155,9 @@ func launch(cmd *exec.Cmd, what string, diagnose func(string) string, cleanup fu
 	}
 
 	c := newConn(stdin, stdout, mcp.MaxFrameSize)
+	if logger != nil {
+		c.log = logger
+	}
 	procDone := make(chan struct{})
 
 	// exec copies the child's stderr into the ring on its own goroutine and

@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/dinstein/agent-hub/internal/mcp"
 )
@@ -24,9 +26,10 @@ import (
 // non-terminal error is an oversized *outgoing* frame, which is rejected
 // before any byte hits the wire.
 type conn struct {
-	fw *mcp.FrameWriter
-	fr *mcp.FrameReader
-	wc io.Closer // write side (child stdin); closed on Close
+	fw  *mcp.FrameWriter
+	fr  *mcp.FrameReader
+	wc  io.Closer // write side (child stdin); closed on Close
+	log *slog.Logger
 
 	// ctx is the connection lifetime context handed to peer handlers;
 	// cancelled when the conn fails or closes.
@@ -48,7 +51,9 @@ type conn struct {
 	// Only acknowledged events with this request ID reach the callback.
 	listenStarted bool
 	listenID      mcp.ID
-	listenAck     *mcp.SubscriptionFilter
+	listenAck     bool
+	listenTools   bool
+	listenRefresh bool // on re-subscription, re-list to cover the delivery gap
 
 	readDone  chan struct{}
 	closeOnce sync.Once
@@ -67,6 +72,7 @@ func newConn(w io.WriteCloser, r io.Reader, maxFrame int) *conn {
 		fw:       mcp.NewFrameWriter(w),
 		fr:       mcp.NewFrameReaderSize(r, maxFrame),
 		wc:       w,
+		log:      slog.New(slog.DiscardHandler),
 		ctx:      ctx,
 		cancel:   cancel,
 		pending:  make(map[string]chan *mcp.Response),
@@ -131,8 +137,7 @@ func (c *conn) readLoop() {
 func (c *conn) deliver(resp *mcp.Response) {
 	c.mu.Lock()
 	if c.listenID.IsSet() && c.listenID.Key() == resp.ID.Key() {
-		c.listenID = mcp.ID{}
-		c.listenAck = nil
+		c.listenID = mcp.ID{} // retain the acknowledged filter for the listener
 	}
 	ch, ok := c.pending[resp.ID.Key()]
 	if ok {
@@ -187,12 +192,12 @@ func (c *conn) handleNotification(n *mcp.Notification) {
 		case !c.listenID.IsSet() || json.Unmarshal(n.Params, &params) != nil ||
 			params.Meta == nil || params.Meta.SubscriptionID.Key() != c.listenID.Key():
 			fn = nil
-		case ack:
-			if c.listenAck == nil {
-				c.listenAck = &params.Notifications
-			}
-			fn = nil
-		case c.listenAck == nil || !c.listenAck.ToolsListChanged || mask != ChangeTools:
+		case ack && !c.listenAck:
+			c.listenAck = true
+			c.listenTools = params.Notifications.ToolsListChanged
+			changed = c.listenTools && c.listenRefresh
+			mask = ChangeTools
+		case ack || !c.listenTools || mask != ChangeTools:
 			fn = nil
 		}
 	}
@@ -270,7 +275,8 @@ func (c *conn) sendWireRequest(method string, raw json.RawMessage) (mcp.ID, <-ch
 	c.pending[id.Key()] = ch
 	if method == mcp.MethodSubscriptionsListen {
 		c.listenID = id
-		c.listenAck = nil
+		c.listenAck = false
+		c.listenTools = false
 	}
 	c.mu.Unlock()
 
@@ -373,11 +379,38 @@ func (c *conn) OnListChanged(fn func(mask ChangeMask)) {
 	if start {
 		// The listen request stays active independently of ordinary calls.
 		// Call also handles an explicit version rejection before a stream opens.
-		go func() {
-			_, _ = c.Call(c.ctx, mcp.MethodSubscriptionsListen, mcp.SubscriptionsListenParams{
-				Notifications: mcp.SubscriptionFilter{ToolsListChanged: true},
-			})
-		}()
+		go c.listenForToolChanges()
+	}
+}
+
+func (c *conn) listenForToolChanges() {
+	params := mcp.SubscriptionsListenParams{
+		Notifications: mcp.SubscriptionFilter{ToolsListChanged: true},
+	}
+	for c.ctx.Err() == nil {
+		_, err := c.Call(c.ctx, mcp.MethodSubscriptionsListen, params)
+		if c.ctx.Err() != nil {
+			return
+		}
+		c.mu.Lock()
+		accepted := c.listenTools
+		c.listenRefresh = accepted
+		c.mu.Unlock()
+		if err != nil || !accepted {
+			c.log.Warn("stdio tool catalog subscription stopped",
+				"accepted", accepted, "error", err)
+			return
+		}
+
+		// A completed subscription leaves the pipe open. Pace the next
+		// listen even if the server immediately completes every request.
+		timer := time.NewTimer(defaultRetryBase)
+		select {
+		case <-c.ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
 	}
 }
 

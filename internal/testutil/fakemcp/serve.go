@@ -219,6 +219,22 @@ func (s *server) run(ctx context.Context, actions []Action, req *mcp.Request) er
 			if err := s.listen(req); err != nil {
 				return err
 			}
+		case ActCompleteListen:
+			if req == nil || req.Method != mcp.MethodSubscriptionsListen ||
+				!s.toolsSubscription.IsSet() || s.toolsSubscription.Key() != req.ID.Key() {
+				return fmt.Errorf("fakemcp: complete-listen requires an active tools subscription")
+			}
+			s.toolsSubscription = mcp.ID{}
+			result, err := json.Marshal(struct {
+				ResultType string               `json:"resultType"`
+				Meta       mcp.NotificationMeta `json:"_meta"`
+			}{ResultType: mcp.ResultTypeComplete, Meta: mcp.NotificationMeta{SubscriptionID: req.ID}})
+			if err != nil {
+				return err
+			}
+			if err := s.write(mcp.NewResponse(req.ID, result)); err != nil {
+				return err
+			}
 		case ActNotifyInstead:
 			method := a.Method
 			if method == "" {

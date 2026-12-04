@@ -246,3 +246,50 @@ func TestModernStdioRetriesAdvertisedVersionWithoutInitialize(t *testing.T) {
 		t.Fatalf("modern version retry did not reach the tool: %s", out)
 	}
 }
+
+func TestSilentStdioDiscoveryPreservesInitializeRejection(t *testing.T) {
+	dataDir := t.TempDir()
+	script := filepath.Join(t.TempDir(), "rejected-initialize.json")
+	raw := `{"rules":[
+		{"method":"server/discover","actions":[{"kind":"hang"}]},
+		{"method":"initialize","actions":[{"kind":"error","error":{"code":-32602,"message":"fixture rejected initialize"}}]}
+	]}`
+	if err := os.WriteFile(script, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runAgenthub(t, dataDir, "", "server", "add", "silent", "--cmd", fakemcpBin, "--args", script, "--json")
+	exit, out := runAgenthubExit(t, dataDir, "", "server", "test", "silent", "--timeout", "7s", "--json")
+	result := lastEnvelope(t, out)
+	if exit == 0 || result.Error == nil || !strings.Contains(result.Error.Message, "fixture rejected initialize") ||
+		!strings.Contains(result.Error.Message, "context deadline exceeded") {
+		t.Fatalf("expected the rejection and deadline in the handshake error: %s", out)
+	}
+}
+
+func TestModernStdioRelistsAfterSubscriptionCompletes(t *testing.T) {
+	dataDir := t.TempDir()
+	script := filepath.Join(t.TempDir(), "closing-subscription.json")
+	// The child publishes the new catalog after the first listen finishes.
+	// It never sends a change notification, so only re-listing after the
+	// next acknowledgment can expose the new tool.
+	raw := `{
+		"supportedVersions":["2026-07-28"],
+		"rules":[
+			{"method":"subscriptions/listen","call":1,"actions":[{"kind":"listen"},{"kind":"complete-listen"}]},
+			{"method":"subscriptions/listen","actions":[{"kind":"listen"}]},
+			{"method":"tools/list","call":1,"actions":[{"kind":"respond"}]},
+			{"method":"tools/list","actions":[{"kind":"result","result":{"resultType":"complete","tools":[{"name":"new","inputSchema":{"type":"object"}}]}}]}
+		],
+		"tools":[{"def":{"name":"echo","inputSchema":{"type":"object"}}}]
+	}`
+	if err := os.WriteFile(script, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runAgenthub(t, dataDir, "", "server", "add", "changing", "--cmd", fakemcpBin, "--args", script, "--json")
+	runAgenthub(t, dataDir, "", "config", "set", "discovery", "full")
+	runAgenthub(t, dataDir, "", "server", "enable", "changing", "--no-probe")
+	c := startGateway(t, dataDir, "stdio-relisten")
+	c.initialize()
+	c.waitForTool("changing__new", 8*time.Second)
+	c.close()
+}
