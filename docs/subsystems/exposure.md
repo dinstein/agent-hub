@@ -155,6 +155,19 @@ shorter word, and with a coverage floor in force `searching the web` found nothi
 toward merging (`state` and `station` both reduce to `stat`), which is why a stem match scores as a prefix
 match and never names a tool. Non-ASCII tokens are not stemmed.
 
+**Scripts written without spaces are matched by bigrams, with no dictionary** (`cjk.go`). Han,
+Hiragana, Katakana and Hangul runs used to be one token each, so `帮我截个图` was looked for whole and found
+nothing, and a Chinese description was reachable only by a query equal to one entire run between its
+punctuation. Now `tokenize` splits where such a script meets another (`截图screenshot` is two tokens); a
+query run is cut at function runes (`stopRunes`: 我, 帮, 个, を …) into pieces; the index holds every rune
+and every two-rune window of a run; and a piece matches a field exactly when all its bigrams are there,
+weakly when at least half are, or — one rune long — when that rune is. Runes that also begin real words
+(下 in 下载, 能 in 功能) are kept off the stop list, because cutting there loses the word. A spaceless term
+counts toward coverage only for a tool that has such text, so `截图 read file` is `read file` to an
+English-only tool. The grams of one field stop at `maxSpacelessGrams` (4 × `MaxDescriptionTokens`): a run
+has no spaces to bound it, and a hostile description could otherwise be one run of a hundred thousand
+runes. `FuzzSearchQuery` drives both the query and the description through this path.
+
 **Confidence needs an exact tool-name match, not only a score.** Three description-only exact matches
 sum to 33, past the threshold, so the score alone could not keep the promise above. `confidenceOf` hands
 SearchGuard the top score only when some term equalled a token of the tool's name, and zero otherwise.

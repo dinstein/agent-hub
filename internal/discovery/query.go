@@ -75,17 +75,21 @@ var stopWords = map[string]bool{
 	"want": true, "need": true, "some": true, "tool": true, "tools": true,
 }
 
-// contentTerms drops stop words, preserving order. A query made only of stop
+// contentTerms drops stop words and cuts each spaceless run into its pieces
+// (cjk.go), preserving order and dropping repeats. A query made only of stop
 // words yields no terms and therefore matches nothing: reporting "no tool
 // matches" is honest, ranking the catalogue by "the" is not.
 func contentTerms(tokens []string) []string {
 	out := make([]string, 0, len(tokens))
 	for _, t := range tokens {
-		if !stopWords[t] {
+		switch {
+		case spacelessToken(t):
+			out = append(out, spacelessPieces(t)...)
+		case !stopWords[t]:
 			out = append(out, t)
 		}
 	}
-	return out
+	return dedupTokens(out)
 }
 
 // Validate parses and bounds-checks a raw query.
@@ -138,8 +142,17 @@ func tokenize(s string, limit int) []string {
 		b.Reset()
 		return limit <= 0 || len(out) < limit
 	}
+	inSpaceless := false
 	for _, r := range s {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			// A spaceless script meeting another one is a word boundary
+			// (cjk.go): "截图screenshot" is two tokens, not one.
+			if sp := isSpaceless(r); sp != inSpaceless {
+				if !flush() {
+					return out
+				}
+				inSpaceless = sp
+			}
 			b.WriteRune(unicode.ToLower(r))
 			continue
 		}

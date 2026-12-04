@@ -56,6 +56,10 @@ type toolIndex struct {
 	name   tokenSet
 	server tokenSet
 	desc   tokenSet
+	// spaceless reports text in a script written without spaces in any
+	// field: only then do the query's spaceless terms count toward this
+	// tool's coverage (cjk.go).
+	spaceless bool
 }
 
 // tokenSet holds a field's tokens three ways: a set for exact lookup, a
@@ -148,10 +152,14 @@ func (s *Surface) buildIndex() {
 	s.index = make([]toolIndex, len(s.tools))
 	sigs := toolsig.Shared()
 	for i, t := range s.tools {
+		name, nsp := indexTokens(tokenize(t.RawTool, 0))
+		server, ssp := indexTokens(tokenize(t.ServerID, 0))
+		desc, dsp := indexTokens(tokenize(t.Def.Description, MaxDescriptionTokens))
 		s.index[i] = toolIndex{
-			name:   newTokenSet(tokenize(t.RawTool, 0)),
-			server: newTokenSet(tokenize(t.ServerID, 0)),
-			desc:   newTokenSet(tokenize(t.Def.Description, MaxDescriptionTokens)),
+			name:      newTokenSet(name),
+			server:    newTokenSet(server),
+			desc:      newTokenSet(desc),
+			spaceless: nsp || ssp || dsp,
 		}
 		sigs.OfNamed(t.Exposed, t.Def)
 	}
@@ -163,16 +171,21 @@ func (s *Surface) buildIndex() {
 // padding a description with repetitions buys nothing.
 //
 // Two floors decide candidacy before any score is returned: the tool must
-// match coverageNeeded(len(terms)) of the terms, and unless it matches every
-// one of them, at least one match must be in its name or its server id. A
-// tool the query reaches only through its description, and only in part, is
-// a tool that does something else.
+// match coverageNeeded of the terms that count for it, and unless it matches
+// every one of them, at least one match must be in its name or its server id.
+// A tool the query reaches only through its description, and only in part,
+// is a tool that does something else. Spaceless terms (cjk.go) count only for
+// a tool that has such text.
 //
 // named reports an EXACT term match in the tool name — the only evidence
 // confidenceOf accepts.
 func scoreTool(idx toolIndex, terms []string) (score int, named bool) {
-	matched, onName := 0, false
+	matched, onName, counted := 0, false, 0
 	for _, tok := range terms {
+		if !idx.spaceless && spacelessToken(tok) {
+			continue // not counted: this tool has no such script to match
+		}
+		counted++
 		n := fieldScore(idx.name, tok, weightName)
 		sv := fieldScore(idx.server, tok, weightServer)
 		part := n + sv + fieldScore(idx.desc, tok, weightDesc)
@@ -184,10 +197,10 @@ func scoreTool(idx toolIndex, terms []string) (score int, named bool) {
 		onName = onName || n > 0 || sv > 0
 		named = named || n == weightName*exactFactor
 	}
-	if matched == 0 || matched < coverageNeeded(len(terms)) {
+	if matched == 0 || matched < coverageNeeded(counted) {
 		return 0, false
 	}
-	if matched < len(terms) && !onName {
+	if matched < counted && !onName {
 		return 0, false
 	}
 	return score + matched*coverageBonus, named
@@ -205,6 +218,9 @@ func confidenceOf(c scored) int {
 }
 
 func fieldScore(ts tokenSet, tok string, weight int) int {
+	if spacelessToken(tok) {
+		return spacelessFieldScore(ts, tok, weight)
+	}
 	switch {
 	case ts.hasExact(tok):
 		return weight * exactFactor
