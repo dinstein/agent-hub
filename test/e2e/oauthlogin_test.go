@@ -160,3 +160,30 @@ func TestOAuthScopeStepUpPreservesPreviousPermissions(t *testing.T) {
 		t.Fatalf("tool retry or registration reuse failed: %s, counts %+v", out, p.Counts())
 	}
 }
+
+func TestOAuthScopeStepUpKeepsExistingGrantOnPartialConsent(t *testing.T) {
+	env := vaultEnv(t.TempDir())
+	p := newOAuthProvider(t, func(opts *fakeas.Options) {
+		opts.RequiredToolScope = "mcp.write"
+		opts.RequireResource = true
+		opts.CodeScopeLimit = "mcp.read"
+	})
+	runAgenthubEnv(t, env, "", "server", "add", "stepup", "--url", p.MCPURL(), "--local", "--json")
+	args := []string{"auth", "login", "stepup", "--manual", "--allow-local", "--json"}
+	if got := completeOAuthPaste(t, env, args); !got.OK {
+		t.Fatalf("initial login: %+v", got.Error)
+	}
+	runAgenthubEnv(t, env, "", "server", "test", "stepup", "--json")
+	before := p.Counts()
+
+	got := completeOAuthPaste(t, env, append(args, "--step-up-scopes", "mcp.write"))
+	if got.OK || got.Error == nil || got.Error.Code != "E_AUTH_FAILED" ||
+		!strings.Contains(got.Error.Message, "mcp.write") {
+		t.Errorf("expected a missing scope error, got %+v, %s", got.Error, got.Data)
+	}
+	runAgenthubEnv(t, env, "", "server", "test", "stepup", "--json")
+	after := p.Counts()
+	if after.TokenRequests != before.TokenRequests+1 || after.Refreshes != before.Refreshes {
+		t.Fatalf("expected a code exchange followed by reuse of the existing grant: before=%+v after=%+v", before, after)
+	}
+}

@@ -76,7 +76,7 @@ func honouredFilter(req mcp.SubscriptionFilter) mcp.SubscriptionFilter {
 }
 
 func (g *gateway) notifyToolsChanged() {
-	if g.takeHTTPArgumentHeaders != nil || !g.statelessSession() {
+	if g.inProcess != nil || !g.statelessSession() {
 		// The in-process gateway feeds an HTTP fan-out, which supplies its
 		// own per-stream filter and metadata. Legacy stdio sends inline.
 		g.reply(mcp.NewNotification(mcp.NotificationToolsListChanged, nil))

@@ -84,6 +84,8 @@ a long-lived one, and on others it makes the whole authorization fail. An operat
 outright over the discovered one and is never merged with it — `--scopes` is usually used to *narrow* a
 provider's default. The explicit `--step-up-scopes` path requests the union of a same-issuer,
 same-resource grant's previous requested scopes and the operator-confirmed challenge scopes.
+An explicit token response that omits any requested scope fails the step-up before either vault
+entry is written. When the response omits the scope field, RFC 6749 treats the requested set as granted.
 Reauthorization stays in the login flow. Tool execution reports the challenge and returns.
 
 ## Persistence

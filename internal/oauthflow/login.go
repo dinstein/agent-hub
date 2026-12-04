@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -572,6 +573,17 @@ func (f *Flow) persist(ctx context.Context, req LoginRequest, disc *DiscoveryRes
 		RequestedScopes: req.Scopes,
 	}
 	if len(req.StepUpScopes) != 0 {
+		// An omitted scope matches the request (RFC 6749 §5.1). An
+		// explicit partial grant must not replace the stored credential.
+		if tok.Scope != "" {
+			granted := mcp.OAuthScopes(tok.Scope)
+			for _, scope := range req.Scopes {
+				if !slices.Contains(granted, scope) {
+					return nil, withServer(newFlowError(ErrorTypeAuthorization,
+						fmt.Errorf("scope step-up did not grant requested scope %q", scope)), req.ServerID)
+				}
+			}
+		}
 		// An older refresh grant cannot restore the newly granted scopes.
 		prev = nil
 	}

@@ -214,9 +214,9 @@ type gateway struct {
 	// <data> without threading it through every call.
 	resolver *platform.Resolver
 
-	// Modern HTTP tool requests are marked by the in-process connection,
-	// keyed by wire request ID. The value holds any tool argument headers.
-	takeHTTPArgumentHeaders func(mcp.ID) map[string][]string
+	// inProcess is set by Open for the HTTP dispatcher. It supplies the
+	// per-request headers and fans out notifications to HTTP streams.
+	inProcess *Conn
 
 	fw    *mcp.FrameWriter
 	pipe  *pipeline.Pipeline

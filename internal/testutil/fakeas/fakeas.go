@@ -85,6 +85,8 @@ type Options struct {
 	CIMD           bool
 	// RequiredToolScope protects tools/call with a per-operation challenge.
 	RequiredToolScope string
+	// CodeScopeLimit lets a code exchange return fewer scopes than requested.
+	CodeScopeLimit string
 	// RequireResource checks the RFC 8707 audience in both grant requests.
 	RequireResource bool
 }
@@ -357,23 +359,30 @@ func (s *Server) serveToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.mu.Lock()
+	token, scope := s.granted, s.grantedScope
 	switch grant {
 	case grantRefresh:
 		s.counts.Refreshes++
 		s.granted = fmt.Sprintf("rotated-access-token-%d", s.counts.Refreshes)
+		token = s.granted
 	case grantDevice:
 		s.counts.DeviceGrants++
 	case grantCode:
 		if s.opts.RequiredToolScope != "" {
-			s.grantedScope = s.pendingScope
-			s.granted = fmt.Sprintf("authorization-code-token-%d", s.counts.TokenRequests)
+			token = fmt.Sprintf("authorization-code-token-%d", s.counts.TokenRequests)
+			scope = s.pendingScope
+			if limit := s.opts.CodeScopeLimit; limit != "" && scope != limit && s.grantedScope != "" {
+				// The recipient may keep using the previous credential.
+				scope = limit
+			} else {
+				s.granted, s.grantedScope = token, scope
+			}
 		}
 	}
-	scope := s.grantedScope
 	if scope == "" {
 		scope = "mcp.read"
 	}
-	token, ttl := s.granted, s.accessTTL
+	ttl := s.accessTTL
 	s.mu.Unlock()
 
 	doc := map[string]any{

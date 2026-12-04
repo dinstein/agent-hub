@@ -97,7 +97,7 @@ func Open(cfg Config) (*Conn, error) {
 		pending:         make(map[string]chan *mcp.Response),
 		argumentHeaders: make(map[string]map[string][]string),
 	}
-	g.takeHTTPArgumentHeaders = c.takeHTTPArgumentHeaders
+	g.inProcess = c
 	go func() {
 		defer close(c.runDone)
 		defer g.shutdown()

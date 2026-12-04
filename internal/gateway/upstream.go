@@ -33,8 +33,8 @@ const (
 // notifications/cancelled).
 func (g *gateway) handleRequest(req *mcp.Request) {
 	var headers map[string][]string
-	if g.takeHTTPArgumentHeaders != nil && (req.Method == mcp.MethodToolsList || req.Method == mcp.MethodToolsCall) {
-		headers = g.takeHTTPArgumentHeaders(req.ID)
+	if g.inProcess != nil && (req.Method == mcp.MethodToolsList || req.Method == mcp.MethodToolsCall) {
+		headers = g.inProcess.takeHTTPArgumentHeaders(req.ID)
 	}
 	// tools/call performs protocol-meta acceptance inside its handler, after
 	// the strict received record. Every other method keeps the fast inline
@@ -294,7 +294,7 @@ func (g *gateway) acceptRequestMeta(req *mcp.Request) bool {
 	if first && !wasInitialized {
 		// The HTTP fan-out may already have listeners. A modern stdio
 		// client sees future changes after it subscribes and lists.
-		if ready && g.takeHTTPArgumentHeaders != nil {
+		if ready && g.inProcess != nil {
 			g.notifyToolsChanged()
 		}
 		// No roots prefetch — 2026-07-28 removed server-initiated RPCs, so

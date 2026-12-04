@@ -178,7 +178,8 @@ to request those permissions in addition to the scope set previously requested f
 and resource. Old credential records use the granted scopes as their starting point.
 
 The original tool call returns its authorization failure. After the operator approves the new
-grant, the caller may issue that tool call again. A failed login keeps the existing credential.
+grant, the caller may issue that tool call again. If the provider reports a partial grant, the login
+identifies the missing scope and keeps the existing credential.
 
 ### 3. ~~PKCE fails open when metadata is missing~~ — closed, and how
 
