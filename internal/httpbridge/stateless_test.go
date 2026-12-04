@@ -47,7 +47,11 @@ func TestStatelessShapesNeedNoSession(t *testing.T) {
 		"tools/list+meta": metaListFrame,
 		"tools/call+meta": metaCallFrame,
 	} {
-		res := h.post(t, "", "", frame, httpbridge.MethodHeader, methodOf(frame))
+		headers := []string{httpbridge.MethodHeader, methodOf(frame), httpbridge.ProtocolVersionHeader, mcp.Version2026}
+		if frame == metaCallFrame {
+			headers = append(headers, httpbridge.NameHeader, "srv__echo")
+		}
+		res := h.post(t, "", "", frame, headers...)
 		if res.StatusCode != http.StatusOK {
 			t.Fatalf("%s: status = %d, want 200 without a session", name, res.StatusCode)
 		}
@@ -179,7 +183,7 @@ func TestMcpNameHeaderMismatch(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, &httpbridge.Authenticator{InsecureLoopback: true, Tokens: newStore(t)}, httpbridge.Options{})
 	res := h.post(t, "", "", metaCallFrame,
-		httpbridge.MethodHeader, "tools/call", httpbridge.NameHeader, "srv__other")
+		httpbridge.MethodHeader, "tools/call", httpbridge.ProtocolVersionHeader, mcp.Version2026, httpbridge.NameHeader, "srv__other")
 	if res.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", res.StatusCode)
 	}
@@ -217,8 +221,8 @@ func TestProtocolVersionHeaderMismatch(t *testing.T) {
 // TestProtocolVersionHeaderAgreementAndAbsence: the matching header passes,
 // and an ABSENT one is allowed. The absence carve-out is real — this server
 // also serves clients from before 2025-06-18 defined the header, and the
-// specification lets such a server read absence as 2025-03-26. Only a
-// disagreement is refused.
+// specification allows legacy clients to omit the version header. A modern
+// request requires it.
 func TestProtocolVersionHeaderAgreementAndAbsence(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, &httpbridge.Authenticator{InsecureLoopback: true, Tokens: newStore(t)}, httpbridge.Options{})
@@ -229,8 +233,8 @@ func TestProtocolVersionHeaderAgreementAndAbsence(t *testing.T) {
 		t.Fatalf("agreeing header: status = %d, want 200", res.StatusCode)
 	}
 	if res := h.post(t, "", "", discoverFrame,
-		httpbridge.MethodHeader, "server/discover"); res.StatusCode != http.StatusOK {
-		t.Fatalf("absent header: status = %d, want 200", res.StatusCode)
+		httpbridge.MethodHeader, "server/discover"); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("absent header: status = %d, want 400", res.StatusCode)
 	}
 	// A body with no _meta has nothing to disagree with, so a header naming
 	// another SUPPORTED version passes — there is no claim to contradict.
@@ -331,8 +335,11 @@ func TestProtocolVersionHeaderAcceptsEverySupportedVersion(t *testing.T) {
 	h := newHarness(t, &httpbridge.Authenticator{InsecureLoopback: true, Tokens: newStore(t)}, httpbridge.Options{})
 	sid := h.initSession(t, "")
 	for _, v := range mcp.SupportedVersions {
-		res := h.post(t, "", sid, `{"jsonrpc":"2.0","id":9,"method":"tools/list"}`,
-			httpbridge.ProtocolVersionHeader, v)
+		frame := `{"jsonrpc":"2.0","id":9,"method":"tools/list"}`
+		if v == mcp.Version2026 {
+			frame = metaListFrame
+		}
+		res := h.post(t, "", sid, frame, httpbridge.ProtocolVersionHeader, v, httpbridge.MethodHeader, "tools/list")
 		if res.StatusCode != http.StatusOK {
 			t.Fatalf("%s: status = %d, want 200", v, res.StatusCode)
 		}
@@ -380,7 +387,7 @@ func TestStatusFollowsTheErrorCode(t *testing.T) {
 			}
 			h := newHarness(t, &httpbridge.Authenticator{InsecureLoopback: true, Tokens: newStore(t)},
 				httpbridge.Options{Dispatcher: disp})
-			res := h.post(t, "", "", tc.frame, httpbridge.MethodHeader, tc.method)
+			res := h.post(t, "", "", tc.frame, httpbridge.MethodHeader, tc.method, httpbridge.ProtocolVersionHeader, mcp.Version2026)
 			if res.StatusCode != tc.wantStatus {
 				t.Fatalf("status = %d, want %d", res.StatusCode, tc.wantStatus)
 			}

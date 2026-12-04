@@ -39,7 +39,7 @@ func headerFixture(t *testing.T) *httpPlaneClient {
 	runAgenthubEnv(t, env, "", "server", "enable", "alpha", "--no-probe")
 	runAgenthubEnv(t, env, "", "config", "set", "discovery", "full")
 
-	token := mintToken(t, env, "headers")
+	token := mintToken(t, env, "headers", "--tier", "destructive")
 	url := startHTTPDaemon(t, dataDir, socket, env)
 	c := &httpPlaneClient{t: t, url: url, token: token}
 	c.waitReady(30 * time.Second)
@@ -170,7 +170,7 @@ func TestTheVersionHeaderRuleAlsoBindsDelete(t *testing.T) {
 func TestAVersionHeaderThisServerSpeaksIsAccepted(t *testing.T) {
 	c := headerFixture(t)
 
-	for _, v := range []string{"", "2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"} {
+	for _, v := range []string{"", "2025-11-25", "2025-06-18", "2025-03-26"} {
 		name := v
 		if name == "" {
 			name = "absent"
@@ -272,7 +272,7 @@ func TestARequestCarryingMetaMustCarryMcpMethod(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	status, _, raw := c.doWith(http.MethodPost, withMeta, nil)
+	status, _, raw := c.doWith(http.MethodPost, withMeta, map[string]string{"MCP-Protocol-Version": "2026-07-28"})
 	if status != http.StatusBadRequest {
 		t.Fatalf("a _meta request without Mcp-Method answered HTTP %d, want 400\n%s", status, raw)
 	}
@@ -282,7 +282,7 @@ func TestARequestCarryingMetaMustCarryMcpMethod(t *testing.T) {
 
 	// With the header it is served.
 	status, _, raw = c.doWith(http.MethodPost, withMeta,
-		map[string]string{"Mcp-Method": "tools/list"})
+		map[string]string{"Mcp-Method": "tools/list", "MCP-Protocol-Version": "2026-07-28"})
 	if status != http.StatusOK {
 		t.Fatalf("a _meta request WITH Mcp-Method answered HTTP %d, want 200\n%s", status, raw)
 	}
@@ -292,5 +292,65 @@ func TestARequestCarryingMetaMustCarryMcpMethod(t *testing.T) {
 	status, _, raw = c.doWith(http.MethodPost, listBody(t), nil)
 	if status != http.StatusOK {
 		t.Fatalf("a stateful request without Mcp-Method answered HTTP %d, want 200\n%s", status, raw)
+	}
+}
+
+// Modern requests must carry both protocol markers and complete metadata.
+// Legacy clients continue to use the session and can omit these fields.
+func TestModernHTTPRequiresProtocolEnvelope(t *testing.T) {
+	c := headerFixture(t)
+	for _, tc := range []struct {
+		name, method string
+		meta         any
+		version      string
+		nameHeader   string
+		wantCode     int
+	}{
+		{"missing version header", "tools/list", meta2026(), "", "", -32020},
+		{"missing tool name header", "tools/call", meta2026(), "2026-07-28", "", -32020},
+		{"extra list name header", "tools/list", meta2026(), "2026-07-28", "alpha__echo", -32020},
+		{"missing capabilities", "tools/list", map[string]any{"io.modelcontextprotocol/protocolVersion": "2026-07-28"}, "2026-07-28", "", -32602},
+		{"missing metadata on discover", "server/discover", nil, "2026-07-28", "", -32602},
+		{"missing metadata on listen", "subscriptions/listen", nil, "2026-07-28", "", -32602},
+		{"valid modern call", "tools/call", meta2026(), "2026-07-28", "alpha__echo", 0},
+		{"valid legacy call", "tools/call", nil, "", "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			params := map[string]any{}
+			if tc.meta != nil {
+				params["_meta"] = tc.meta
+			}
+			if tc.method == "tools/call" {
+				params["name"] = "alpha__echo"
+				params["arguments"] = map[string]any{"marker": "validated-envelope"}
+			}
+			body, err := json.Marshal(map[string]any{
+				"jsonrpc": "2.0", "id": 12, "method": tc.method, "params": params,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			headers := map[string]string{"Mcp-Method": tc.method}
+			if tc.version != "" {
+				headers["MCP-Protocol-Version"] = tc.version
+				headers["Mcp-Session-Id"] = ""
+			}
+			if tc.nameHeader != "" {
+				headers["Mcp-Name"] = tc.nameHeader
+			}
+			status, _, raw := c.doWith(http.MethodPost, body, headers)
+			if tc.wantCode == 0 {
+				if status != http.StatusOK || !strings.Contains(string(raw), "validated-envelope") {
+					t.Fatalf("tool call answered HTTP %d: %s", status, raw)
+				}
+				return
+			}
+			if status != http.StatusBadRequest {
+				t.Fatalf("malformed request answered HTTP %d, want 400: %s", status, raw)
+			}
+			if got := rpcErrorOf(t, raw).Code; got != tc.wantCode {
+				t.Fatalf("RPC error code = %d, want %d: %s", got, tc.wantCode, raw)
+			}
+		})
 	}
 }

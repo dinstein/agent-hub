@@ -296,7 +296,7 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request, c *Caller, h
 	// a body that stays open — which shape a reply takes is a transport
 	// decision, and a transport is what this package is.
 	if req, ok := msg.(*mcp.Request); ok && req.Method == mcp.MethodSubscriptionsListen {
-		if e := checkMcpHeaders(r, req.Method, req.Params); e != nil {
+		if e := checkMcpHeaders(r, req.Method, req.Params, true); e != nil {
 			s.replyRPCError(w, r, http.StatusBadRequest, req.ID, e)
 			return
 		}
@@ -311,13 +311,13 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request, c *Caller, h
 
 	switch m := msg.(type) {
 	case *mcp.Request:
-		if e := checkMcpHeaders(r, m.Method, m.Params); e != nil {
+		if e := checkMcpHeaders(r, m.Method, m.Params, true); e != nil {
 			s.replyRPCError(w, r, http.StatusBadRequest, m.ID, e)
 			return
 		}
 		s.handleRequest(w, r, c, m)
 	case *mcp.Notification:
-		if e := checkMcpHeaders(r, m.Method, m.Params); e != nil {
+		if e := checkMcpHeaders(r, m.Method, m.Params, false); e != nil {
 			// A notification has no id to bind a JSON-RPC error to.
 			s.fail(w, r, &httpError{http.StatusBadRequest, CodeBadRequest, e.Message})
 			return
@@ -448,49 +448,31 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request, c *Caller)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// stateless2026Request reports whether req is a 2026-07-28 stateless shape:
-// server/discover, or a request whose params carry the per-request _meta
-// with a declared protocol version. The version's VALUE is deliberately not
-// checked here — the gateway behind the dispatcher owns that rejection
-// (-32022), and a second copy of the check would be a second place for it
-// to be wrong.
+// stateless2026Request runs only after the HTTP envelope has been checked.
 func stateless2026Request(req *mcp.Request) bool {
-	return req.Method == mcp.MethodDiscover || carries2026Meta(req.Params)
+	params, _ := readRequestParams(req.Params)
+	return params.Meta.Version != ""
 }
 
-// carries2026Meta reports whether params carry the per-request _meta with a
-// declared protocol version. It is the ONE decode of that question in this
-// file, for the same reason the version's value is decoded in none of them:
-// the predicate is asked twice — here, for routing a request that brings no
-// session, and in checkMcpHeaders, for deciding which requests owe an
-// Mcp-Method header — and two decodes are two places to disagree about what
-// "carries _meta" means.
-//
-// A params blob that will not unmarshal counts as NOT carrying it. That is
-// the safe direction: such a request is refused a few frames later by the
-// dispatcher that actually needs the params, with an error about the params
-// rather than about a header it was never obliged to send.
-func carries2026Meta(params json.RawMessage) bool {
-	return metaProtocolVersion(params) != ""
+// requestParams holds the protocol and routing fields recognized by the
+// HTTP binding. A pointer distinguishes an empty capabilities object from
+// an absent or null field.
+type requestParams struct {
+	Name string `json:"name"`
+	URI  string `json:"uri"`
+	Meta struct {
+		Version      string                  `json:"io.modelcontextprotocol/protocolVersion"`
+		Capabilities *mcp.ClientCapabilities `json:"io.modelcontextprotocol/clientCapabilities"`
+	} `json:"_meta"`
 }
 
-// metaProtocolVersion returns the protocol version the params' _meta
-// declares, or "" when there is none. It is the one decode of that value on
-// this face: carries2026Meta asks whether there is one, checkMcpHeaders
-// compares it to the header, and neither judges the value itself — the
-// gateway behind the dispatcher owns that rejection (-32022), and a second
-// copy of the check would be a second place for it to be wrong.
-func metaProtocolVersion(params json.RawMessage) string {
-	if len(params) == 0 {
-		return ""
+func readRequestParams(raw json.RawMessage) (requestParams, error) {
+	var params requestParams
+	if len(raw) == 0 {
+		return params, nil
 	}
-	var probe struct {
-		Meta *mcp.RequestMeta `json:"_meta"`
-	}
-	if err := json.Unmarshal(params, &probe); err != nil || probe.Meta == nil {
-		return ""
-	}
-	return probe.Meta.ProtocolVersion
+	err := json.Unmarshal(raw, &params)
+	return params, err
 }
 
 // checkProtocolVersion refuses an MCP-Protocol-Version header naming a
@@ -533,74 +515,62 @@ func checkProtocolVersion(r *http.Request) *mcp.Error {
 		ProtocolVersionHeader, v))
 }
 
-// checkMcpHeaders enforces the 2026-07-28 Mcp-Method / Mcp-Name headers
-// against the message body. Rules, in the order they can fail:
-//
-//   - A present Mcp-Method that differs from the body's method is -32020,
-//     whatever the session's protocol generation — a lying header is never
-//     tolerable.
-//   - A request that carries the 2026 per-request _meta MUST carry
-//     Mcp-Method (the spec requires it on every POST); its absence is
-//     -32020. Requests without _meta (stateful sessions) owe no headers.
-//   - An Mcp-Name whose value, decoded, differs from the params' name (or
-//     uri) is -32020. Params carrying neither owe no Mcp-Name.
-//   - An MCP-Protocol-Version header that differs from the version the
-//     body's _meta declares is -32020. Only a MISMATCH is refused there: an
-//     ABSENT header is allowed, because this server also serves clients
-//     from before 2025-06-18 defined the header at all, and the
-//     specification lets such a server read absence as 2025-03-26.
-//
-// A header naming a version this server does not speak is refused too, but
-// by checkProtocolVersion below rather than here — that rule binds DELETE as
-// well, which carries no body for these checks to read.
-//
-// The version rule is the same one this project's own client was getting
-// wrong until recently, and the same one test/mcpstub enforces with the
-// comment that a stub which skips it certifies nothing. The threat is the
-// one already argued for Mcp-Method: an intermediary routing on the header
-// while the server executes on the body, which agenthub's non-loopback
-// token-authed bind makes reachable.
-//
-// The decode is not a convenience. A name outside the header-safe set
-// travels under the base64 sentinel, so comparing the raw header text would
-// reject exactly the conformant clients that had to encode; and a
-// sentinel-shaped value that does not decode is malformed rather than
-// literal, so it is refused instead of compared (fail closed).
-//
-// nil means the headers are acceptable.
-func checkMcpHeaders(r *http.Request, method string, params json.RawMessage) *mcp.Error {
+// checkMcpHeaders enforces the 2026 request envelope before dispatch. A
+// missing or invalid required field fails closed. Legacy POSTs can omit
+// the modern headers; supplied headers must still agree with the body.
+func checkMcpHeaders(r *http.Request, method string, raw json.RawMessage, request bool) *mcp.Error {
 	if e := checkProtocolVersion(r); e != nil {
 		return e
 	}
+	params, paramsErr := readRequestParams(raw)
+	hdrVersion := r.Header.Get(ProtocolVersionHeader)
 	hdrMethod := r.Header.Get(MethodHeader)
+	hdrName := r.Header.Get(NameHeader)
+	modern := request && (params.Meta.Version != "" || params.Meta.Capabilities != nil ||
+		hdrVersion == mcp.Version2026 || method == mcp.MethodDiscover || method == mcp.MethodSubscriptionsListen)
+	if modern && (paramsErr != nil || params.Meta.Version == "" || params.Meta.Capabilities == nil) {
+		return &mcp.Error{Code: mcp.CodeInvalidParams, Message: "modern MCP requests require protocolVersion and clientCapabilities in _meta"}
+	}
+	if modern {
+		for _, field := range []struct{ key, value string }{
+			{ProtocolVersionHeader, hdrVersion},
+			{MethodHeader, hdrMethod},
+		} {
+			if field.value == "" {
+				return &mcp.Error{Code: mcp.CodeHeaderMismatch, Message: "missing required " + field.key + " header"}
+			}
+		}
+	}
 	if hdrMethod != "" && hdrMethod != method {
 		return &mcp.Error{Code: mcp.CodeHeaderMismatch, Message: fmt.Sprintf(
 			"%s header %q disagrees with the body method %q", MethodHeader, hdrMethod, method)}
 	}
-	if hdrMethod == "" && carries2026Meta(params) {
+	if hdrVersion != "" && params.Meta.Version != "" && hdrVersion != params.Meta.Version {
 		return &mcp.Error{Code: mcp.CodeHeaderMismatch, Message: fmt.Sprintf(
-			"2026-07-28 requires the %s header on every request", MethodHeader)}
+			"%s header %q disagrees with the protocol version the body's _meta declares (%q)",
+			ProtocolVersionHeader, hdrVersion, params.Meta.Version)}
 	}
-	if hdrVersion := r.Header.Get(ProtocolVersionHeader); hdrVersion != "" {
-		if declared := metaProtocolVersion(params); declared != "" && hdrVersion != declared {
-			return &mcp.Error{Code: mcp.CodeHeaderMismatch, Message: fmt.Sprintf(
-				"%s header %q disagrees with the protocol version the body's _meta declares (%q)",
-				ProtocolVersionHeader, hdrVersion, declared)}
+
+	bodyName := params.Name
+	if bodyName == "" {
+		bodyName = params.URI
+	}
+	if modern {
+		named := true
+		switch method {
+		case mcp.MethodToolsCall, "prompts/get":
+			bodyName = params.Name
+		case "resources/read":
+			bodyName = params.URI
+		default:
+			named = false
+			bodyName = ""
+		}
+		if named && hdrName == "" {
+			return &mcp.Error{Code: mcp.CodeHeaderMismatch, Message: "missing required " + NameHeader + " header"}
 		}
 	}
-	var probe struct {
-		Name string `json:"name"`
-		URI  string `json:"uri"`
-	}
-	if len(params) > 0 {
-		_ = json.Unmarshal(params, &probe) // non-object params carry no name
-	}
-	bodyName := probe.Name
-	if bodyName == "" {
-		bodyName = probe.URI
-	}
-	hdrName := r.Header.Get(NameHeader)
-	if hdrName == "" || bodyName == "" {
+	if hdrName == "" || (bodyName == "" && !modern) {
 		return nil
 	}
 	decoded, ok := mcp.DecodeHeaderValue(hdrName)
@@ -608,7 +578,7 @@ func checkMcpHeaders(r *http.Request, method string, params json.RawMessage) *mc
 		return &mcp.Error{Code: mcp.CodeHeaderMismatch, Message: fmt.Sprintf(
 			"%s header %q claims the base64 sentinel encoding but does not decode", NameHeader, hdrName)}
 	}
-	if decoded != bodyName {
+	if decoded != bodyName || bodyName == "" {
 		return &mcp.Error{Code: mcp.CodeHeaderMismatch, Message: fmt.Sprintf(
 			"%s header %q disagrees with the params name %q", NameHeader, decoded, bodyName)}
 	}

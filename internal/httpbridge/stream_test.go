@@ -339,7 +339,7 @@ func TestStreamSetupFailureAnswersWithoutLeaking(t *testing.T) {
 // list-changed types. Only one of them is produced by anything behind this
 // face, which is the point of TestListenAcknowledgesOnlyWhatItCanSend.
 const listenFrame = `{"jsonrpc":"2.0","id":7,"method":"subscriptions/listen",` +
-	`"params":{"notifications":{"toolsListChanged":true,"promptsListChanged":true,"resourcesListChanged":true}}}`
+	`"params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"notifications":{"toolsListChanged":true,"promptsListChanged":true,"resourcesListChanged":true}}}`
 
 // openListen sends a subscriptions/listen POST and returns the streaming
 // response positioned at its first event.
@@ -353,6 +353,7 @@ func openListen(t *testing.T, h *harness, bearer, frame string) (*http.Response,
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set(httpbridge.MethodHeader, mcp.MethodSubscriptionsListen)
+	req.Header.Set(httpbridge.ProtocolVersionHeader, mcp.Version2026)
 	res, err := h.srv.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -425,7 +426,7 @@ func TestListenFilterIsAnAllowList(t *testing.T) {
 	// Asks for prompts only — a type this hub does not produce — so the
 	// honoured set is empty and tools/list_changed must be refused too.
 	frame := `{"jsonrpc":"2.0","id":9,"method":"subscriptions/listen",` +
-		`"params":{"notifications":{"promptsListChanged":true}}}`
+		`"params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"notifications":{"promptsListChanged":true}}}`
 	openListen(t, h, value, frame)
 	waitFor(t, func() bool { return h.disp.subscribeCount() == 1 }, "Subscribe never reached the seam")
 
@@ -488,7 +489,8 @@ func TestListenNeedsToAcceptTheStream(t *testing.T) {
 	h := newHarness(t, &httpbridge.Authenticator{Tokens: store}, httpbridge.Options{})
 
 	res := h.post(t, value, "", listenFrame,
-		"Accept", "application/json", httpbridge.MethodHeader, mcp.MethodSubscriptionsListen)
+		"Accept", "application/json", httpbridge.MethodHeader, mcp.MethodSubscriptionsListen,
+		httpbridge.ProtocolVersionHeader, mcp.Version2026)
 	if res.StatusCode != http.StatusNotAcceptable {
 		t.Fatalf("status = %d, want 406", res.StatusCode)
 	}

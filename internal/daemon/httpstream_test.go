@@ -64,6 +64,7 @@ func openSSE(t *testing.T, d *httpDaemon, method, bearer, session string, body [
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set(httpbridge.MethodHeader, mcp.MethodSubscriptionsListen)
+		req.Header.Set(httpbridge.ProtocolVersionHeader, mcp.Version2026)
 	}
 	if session != "" {
 		req.Header.Set(httpbridge.SessionHeader, session)
@@ -204,6 +205,7 @@ func TestHTTPListenStreamDeliversToolsListChanged(t *testing.T) {
 	listen := mustJSON(t, mcp.NewRequest(mcp.NewIntID(42), mcp.MethodSubscriptionsListen,
 		mustJSON(t, mcp.SubscriptionsListenParams{
 			Notifications: mcp.SubscriptionFilter{ToolsListChanged: true},
+			Meta:          &mcp.RequestMeta{ProtocolVersion: mcp.Version2026},
 		})))
 	_, br := openSSE(t, d, http.MethodPost, value, "", listen)
 

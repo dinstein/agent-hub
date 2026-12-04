@@ -81,8 +81,7 @@ func (s *Server) handleGet(w http.ResponseWriter, r *http.Request, c *Caller, he
 //
 // No session is required or minted: 2026-07-28 removed Mcp-Session-Id from
 // the wire, and this face keys per-caller state by the authenticated
-// identity. A ≤ 2025-11-25 client that sends this method anyway gets the
-// same stream, which is harmless — it asked for it by name.
+// identity. The request has already passed the modern envelope checks.
 func (s *Server) handleListen(w http.ResponseWriter, r *http.Request, c *Caller, req *mcp.Request, held *slot) {
 	var params mcp.SubscriptionsListenParams
 	if len(req.Params) > 0 {

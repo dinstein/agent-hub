@@ -369,6 +369,10 @@ The daemon's **data plane** exposure: the MCP Streamable HTTP entry point, the i
 tiered agent token layer. It is deliberately not the control plane — management traffic goes over the UDS
 socket, where identity is an OS peer credential and no tokens exist.
 
+Modern POST requests, including `subscriptions/listen`, fail before dispatch if
+their required metadata or routing headers are absent or disagree. Legacy
+session requests retain their own header requirements.
+
 **Binding is itself an authorization decision.** A listener with no admin token, no active agent token and
 no registered clients would treat every local process as a legitimate agent, so `AuthorizeBind` **refuses**
 to create it. `--insecure-loopback` is the only escape hatch and is narrower than its name: a non-loopback
