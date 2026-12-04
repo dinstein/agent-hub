@@ -146,6 +146,7 @@ func TestOAuthLoginSelectsRegistrationMechanism(t *testing.T) {
 				opts.ClientID = tc.clientID
 				opts.CIMD = tc.cimd
 				opts.NoRegistration = tc.disableDCR
+				opts.RequireResource = true
 			})
 			runAgenthubEnv(t, env, "", "server", "add", "identity", "--url", p.MCPURL(), "--local", "--json")
 			args := []string{"auth", "login", "identity", "--manual", "--allow-local", "--json",

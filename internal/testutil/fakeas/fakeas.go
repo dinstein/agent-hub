@@ -25,13 +25,16 @@
 package fakeas
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -80,6 +83,10 @@ type Options struct {
 	// NoRegistration omits DCR and refuses any request to /register.
 	NoRegistration bool
 	CIMD           bool
+	// RequiredToolScope protects tools/call with a per-operation challenge.
+	RequiredToolScope string
+	// RequireResource checks the RFC 8707 audience in both grant requests.
+	RequireResource bool
 }
 
 // Server is a running fake provider. Every field is guarded: the knobs are
@@ -100,6 +107,8 @@ type Server struct {
 	refuseClnt    bool
 	counts        Counts
 	codeChallenge string
+	pendingScope  string
+	grantedScope  string
 }
 
 // Counts is everything this server observed. Compare it before and after,
@@ -262,6 +271,10 @@ func (s *Server) serveMetadata(w http.ResponseWriter) {
 
 func (s *Server) serveAuthorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	if s.opts.RequireResource && q.Get("resource") != s.MCPURL() {
+		http.Error(w, "authorize request missing the MCP resource", http.StatusBadRequest)
+		return
+	}
 	if s.opts.ClientID != "" && q.Get("client_id") != s.opts.ClientID {
 		http.Error(w, "unregistered client_id", http.StatusBadRequest)
 		return
@@ -275,6 +288,7 @@ func (s *Server) serveAuthorize(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	s.codeChallenge = challenge
+	s.pendingScope = q.Get("scope")
 	s.mu.Unlock()
 	iss := s.base
 	if s.opts.CallbackIssuer != nil {
@@ -326,6 +340,10 @@ func (s *Server) serveToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if grant == grantCode {
+		if s.opts.RequireResource && r.Form.Get("resource") != s.MCPURL() {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_target"})
+			return
+		}
 		if s.opts.ClientID != "" && r.Form.Get("client_id") != s.opts.ClientID {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid_client"})
 			return
@@ -345,6 +363,15 @@ func (s *Server) serveToken(w http.ResponseWriter, r *http.Request) {
 		s.granted = fmt.Sprintf("rotated-access-token-%d", s.counts.Refreshes)
 	case grantDevice:
 		s.counts.DeviceGrants++
+	case grantCode:
+		if s.opts.RequiredToolScope != "" {
+			s.grantedScope = s.pendingScope
+			s.granted = fmt.Sprintf("authorization-code-token-%d", s.counts.TokenRequests)
+		}
+	}
+	scope := s.grantedScope
+	if scope == "" {
+		scope = "mcp.read"
 	}
 	token, ttl := s.granted, s.accessTTL
 	s.mu.Unlock()
@@ -353,7 +380,7 @@ func (s *Server) serveToken(w http.ResponseWriter, r *http.Request) {
 		"access_token":  token,
 		"token_type":    "Bearer",
 		"refresh_token": "e2e-refresh-token",
-		"scope":         "mcp.read",
+		"scope":         scope,
 	}
 	if ttl > 0 {
 		doc["expires_in"] = ttl
@@ -366,6 +393,7 @@ func (s *Server) serveToken(w http.ResponseWriter, r *http.Request) {
 func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	want := "Bearer " + s.granted
+	scopes := strings.Fields(s.grantedScope)
 	s.mu.Unlock()
 
 	if got := r.Header.Get("Authorization"); got != want {
@@ -388,6 +416,21 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 			`Bearer realm="agenthub", resource_metadata="`+s.PRMURL()+`"`)
 		w.WriteHeader(http.StatusUnauthorized)
 		return
+	}
+	if needed := s.opts.RequiredToolScope; needed != "" && r.Method == http.MethodPost {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "read MCP request", http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		var req struct{ Method string }
+		if json.Unmarshal(body, &req) == nil && req.Method == "tools/call" &&
+			(!slices.Contains(scopes, "mcp.read") || !slices.Contains(scopes, needed)) {
+			w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+needed+`", resource_metadata="`+s.PRMURL()+`"`)
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 	}
 	if s.opts.MCP == nil {
 		w.WriteHeader(http.StatusOK)

@@ -81,7 +81,9 @@ anyone who can read the vault, and what actually protects the code exchange is P
 convenience but is an escalation of consent scope: on some providers it turns a session-level grant into
 a long-lived one, and on others it makes the whole authorization fail. An operator-supplied set wins
 outright over the discovered one and is never merged with it — `--scopes` is usually used to *narrow* a
-provider's default.
+provider's default. The explicit `--step-up-scopes` path requests the union of a same-issuer,
+same-resource grant's previous requested scopes and the operator-confirmed challenge scopes.
+Reauthorization stays in the login flow. Tool execution reports the challenge and returns.
 
 ## Persistence
 
@@ -104,9 +106,10 @@ unparseable, and negatives are zeroed: an unparseable field should not throw awa
 credentials but no access token returns `ErrNoToken` and never `(state, "", nil)` — a caller handed an
 empty token would attach an empty Authorization header, get a 401, decide to refresh, and loop forever.
 
-**`ShouldRefreshOnStatus` treats 403 the same as 401**: several providers answer an expired token with
-403, and treating that as "insufficient permission, do not refresh" would leave those servers
-permanently broken while still showing a Ready badge.
+**Passive refresh handles 401 and provider-specific 403 token expiry.** A Bearer
+`insufficient_scope` challenge skips refresh, since the existing refresh grant cannot add new
+consent. Retry the operation after interactive reauthorization. A successful scope step-up
+retains a refresh token only when the new grant supplies one.
 
 ## Refresh has a single writer, in two tiers
 

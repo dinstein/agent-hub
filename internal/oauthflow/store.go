@@ -60,6 +60,9 @@ type State struct {
 	// requires it", which no code does and which reads as an invitation to
 	// add it; docs/status/oauth.md records omitting it as the ruling.
 	Scope string `json:"scope,omitempty"`
+	// RequestedScopes is the scope set on the most recent interactive grant.
+	// Older records fall back to the granted scope for step-up.
+	RequestedScopes []string `json:"requested_scopes,omitempty"`
 	// RedirectURI and CallbackPort are persisted because many providers
 	// require an EXACT redirect_uri match; a dynamically chosen loopback
 	// port must therefore survive a restart (docs/status/oauth.md).

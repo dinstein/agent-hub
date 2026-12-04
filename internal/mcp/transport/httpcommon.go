@@ -329,6 +329,17 @@ func httpError(resp *http.Response) *Error {
 		rpcCode = rpc.Code
 	}
 	where := requestWhere(resp.Request)
+	if resp.StatusCode == http.StatusForbidden {
+		if scopes, stepUp := mcp.InsufficientBearerScope(resp.Header.Values("WWW-Authenticate")); stepUp {
+			var err error
+			if len(scopes) == 0 {
+				err = fmt.Errorf("%s: OAuth token has insufficient scope. The server supplied no usable scope set", where)
+			} else {
+				err = fmt.Errorf("%s: OAuth token has insufficient scope. Required scopes are %q. Review them before running auth login with --step-up-scopes", where, strings.Join(scopes, " "))
+			}
+			return &Error{Class: ClassFatal, StatusCode: resp.StatusCode, RPCCode: rpcCode, Err: err}
+		}
+	}
 	// Every branch carries StatusCode: callers classify by status (see
 	// StatusOf / IsAuthStatus) rather than by grepping the message, which
 	// also contains the response-body snippet.

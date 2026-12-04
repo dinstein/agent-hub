@@ -127,7 +127,7 @@ would block forever waiting.
 | Single-flight concurrent refresh | ✅ `Coordinator` + `Group[T]` |
 | `expires_in` arriving as a string (non-conforming but common) | ✅ Tolerated |
 | An omitted `scope` meaning "unchanged" (RFC 6749 §5.1) | ✅ Not misread as a downgrade |
-| 401/403 triggering a single refresh | ✅ 403 counts too; several providers use 403 to signal an expired token |
+| 401/403 triggering a single refresh | ✅ A Bearer `insufficient_scope` response goes to interactive scope step-up |
 | A refused grant (`invalid_grant` / `invalid_client`) ending the retries | ✅ Recorded in the vault and never asked again — see "When the grant itself is refused" |
 | A loopback authorization server for a server declared `--local` | ✅ Per server, from the same provenance the dialer uses |
 
@@ -169,11 +169,15 @@ The CLI can use an existing CIMD document, and the authorization server resolves
 HTTPS URL. The CLI's authorization flow takes that URL as its client ID. A deployment that
 wants its own document supplies the hosting and redirect allowlist.
 
-### 2. No step-up on 403 `insufficient_scope`
+### 2. Operator-driven scope step-up
 
-`ShouldRefreshOnStatus` treats 403 as "refresh once", but the spec requires parsing
-`error="insufficient_scope"` + `scope=...` and then re-authorizing with the larger scope set.
-Refreshing with the same scopes is guaranteed to fail again against `insufficient_scope`.
+A downstream `403` with Bearer `insufficient_scope` surfaces the scopes from that challenge
+and skips the refresh path. Run `agenthub auth login <server> --step-up-scopes 'scope1 scope2'`
+to request those permissions in addition to the scope set previously requested for that issuer
+and resource. Old credential records use the granted scopes as their starting point.
+
+The original tool call returns its authorization failure. After the operator approves the new
+grant, the caller may issue that tool call again. A failed login keeps the existing credential.
 
 ### 3. ~~PKCE fails open when metadata is missing~~ — closed, and how
 
@@ -378,7 +382,7 @@ load-bearing rather than pedantic — two of the three can be running inside one
 |---|---|---|---|
 | daemon refresher (`internal/daemon/oauth.go`) | proactive: a scan every ≤60s renews anything within the grace of `expires_at` | offline path (file lock) + an extra in-process singleflight | skips the server outright, before the backoff ladder is consulted |
 | gateway, proactive (`internal/gateway/authfresh.go`) | a connection asking for the credential renews it when `expires_at` is inside the grace | offline path — `<secrets>/<server>.refresh.lock`, then a re-read of `expires_at` | holds at the slowest rung, retired early by a credential epoch bump |
-| gateway, passive (`internal/gateway/auth.go`) | a 401/403 from the downstream: refresh once, replay once | same | answered from the vault; the downstream's own 401 is what the caller sees |
+| gateway, passive (`internal/gateway/auth.go`) | a 401/403 from the downstream: refresh once, replay once, except scope challenges | same | answered from the vault; the downstream's own 401 is what the caller sees |
 
 None of the three reaches the provider once a refusal is on file — the coordinator answers first
 (`refreshNow`) — so the differences above are only about how often each one asks the VAULT. All three

@@ -18,6 +18,7 @@ import (
 	"github.com/dinstein/agent-hub/internal/cli/output"
 	"github.com/dinstein/agent-hub/internal/confops"
 	"github.com/dinstein/agent-hub/internal/ctlapi"
+	"github.com/dinstein/agent-hub/internal/mcp"
 	"github.com/dinstein/agent-hub/internal/oauthflow"
 	"github.com/dinstein/agent-hub/internal/registry"
 )
@@ -199,6 +200,7 @@ func (a *App) newAuthLoginCmd() *cobra.Command {
 		loopback          bool
 		noBrowser         bool
 		scopes            []string
+		stepUpScopes      string
 		issuer            string
 		responseIssuer    string
 		clientID          string
@@ -252,6 +254,15 @@ func (a *App) newAuthLoginCmd() *cobra.Command {
 				resourceMeta = entry.OAuth.ResourceMetadataURL
 			}
 
+			var scopesToAdd []string
+			if cmd.Flags().Changed("step-up-scopes") {
+				scopesToAdd = mcp.OAuthScopes(stepUpScopes)
+				if len(scopesToAdd) == 0 || cmd.Flags().Changed("scopes") {
+					return &Error{Code: CodeUsage, ExitCode: ExitUsage,
+						Message: "--step-up-scopes requires a scope set and cannot be combined with --scopes"}
+				}
+			}
+
 			var registrar oauthflow.ClientRegistrar
 			if clientID != "" {
 				if issuer == "" {
@@ -288,6 +299,7 @@ func (a *App) newAuthLoginCmd() *cobra.Command {
 				ResourceURL:           resourceURL,
 				ResourceMetadataURL:   resourceMeta,
 				Scopes:                scopes,
+				StepUpScopes:          scopesToAdd,
 				AuthorizationEndpoint: authzEndpt,
 				ClientName:            "agenthub",
 				Mode:                  mode,
@@ -370,6 +382,7 @@ func (a *App) newAuthLoginCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&loopback, "loopback", false, "open your browser and catch the answer automatically")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "never open a browser; falls back to the manual sign-in")
 	cmd.Flags().StringSliceVar(&scopes, "scopes", nil, "permissions to ask for, comma-separated; sent exactly as written")
+	cmd.Flags().StringVar(&stepUpScopes, "step-up-scopes", "", "authorize the space-separated challenge scopes in addition to the previous grant")
 	cmd.Flags().StringVar(&authzEndpt, "authorization-endpoint", "",
 		"the exact sign-in address to use, e.g. https://idp.example.com/oauth/authorize/tenant1 "+
 			"(only for providers that do not publish it correctly; better to get them to fix it)")

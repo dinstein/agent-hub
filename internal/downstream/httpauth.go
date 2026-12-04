@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dinstein/agent-hub/internal/eventlog"
+	"github.com/dinstein/agent-hub/internal/mcp"
 	"github.com/dinstein/agent-hub/internal/secrets"
 )
 
@@ -180,6 +181,11 @@ func (a *authRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) 
 	}
 	if !shouldRefreshOnStatus(resp.StatusCode) {
 		return resp, nil
+	}
+	if resp.StatusCode == http.StatusForbidden {
+		if _, stepUp := mcp.InsufficientBearerScope(resp.Header.Values("WWW-Authenticate")); stepUp {
+			return resp, nil // refreshing the existing grant cannot add consent
+		}
 	}
 	// Everything below is the passive-refresh ladder, and every rung of it
 	// ended in a silent `return resp, nil`. An operator saw a 401 and could

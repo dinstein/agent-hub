@@ -130,3 +130,33 @@ func TestAuthLoginStoresATokenLaterConnectionsUse(t *testing.T) {
 		t.Fatalf("the server still answers after logout: %s", out)
 	}
 }
+
+func TestOAuthScopeStepUpPreservesPreviousPermissions(t *testing.T) {
+	env := vaultEnv(t.TempDir())
+	p := newOAuthProvider(t, func(opts *fakeas.Options) {
+		opts.RequiredToolScope = "mcp.write"
+		opts.RequireResource = true
+	})
+	runAgenthubEnv(t, env, "", "server", "add", "stepup", "--url", p.MCPURL(), "--local", "--json")
+	args := []string{"auth", "login", "stepup", "--manual", "--allow-local", "--json"}
+	if got := completeOAuthPaste(t, env, args); !got.OK {
+		t.Fatalf("initial login: %+v", got.Error)
+	}
+	before := p.Counts()
+	code, output := runAgenthubExitEnv(t, env, "", "server", "test", "stepup", "--tool", "echo", "--json")
+	if code == 0 || !strings.Contains(output, "mcp.write") || !strings.Contains(output, "--step-up-scopes") {
+		t.Fatalf("scope rejection should explain the requested upgrade: exit %d, %s", code, output)
+	}
+	if after := p.Counts(); after.TokenRequests != before.TokenRequests {
+		t.Fatalf("an insufficient scope triggered token refresh: before=%+v after=%+v", before, after)
+	}
+	if got := completeOAuthPaste(t, env, append(args, "--step-up-scopes", "mcp.write")); !got.OK ||
+		!strings.Contains(string(got.Data), "mcp.read mcp.write") {
+		t.Fatalf("step-up did not accumulate scopes: %+v, %s", got.Error, got.Data)
+	}
+	out, _ := runAgenthubEnv(t, env, "", "server", "test", "stepup", "--tool", "echo",
+		"--args", `{"marker":"with-upgraded-scope"}`, "--json")
+	if !strings.Contains(out, "with-upgraded-scope") || p.Counts().Registrations != 1 {
+		t.Fatalf("tool retry or registration reuse failed: %s, counts %+v", out, p.Counts())
+	}
+}

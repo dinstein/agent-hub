@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/dinstein/agent-hub/internal/mcp"
 )
 
 // Well-known suffixes (RFC 8414 §3, RFC 9728 §3, OpenID Connect Discovery
@@ -721,64 +723,7 @@ func ResourceMetadataURL(headerValues []string) string {
 	return ""
 }
 
-// scanAuthParam finds `name=value` (bare or quoted) anywhere in a
-// WWW-Authenticate value. It scans character by character so a comma or an
-// equals sign inside a quoted string cannot terminate a value early.
-func scanAuthParam(h, name string) string {
-	i := 0
-	for i < len(h) {
-		// Skip separators and whitespace.
-		for i < len(h) && (h[i] == ',' || h[i] == ' ' || h[i] == '\t') {
-			i++
-		}
-		start := i
-		for i < len(h) && h[i] != '=' && h[i] != ',' && h[i] != ' ' && h[i] != '\t' {
-			i++
-		}
-		key := h[start:i]
-		// Skip optional whitespace before '='.
-		j := i
-		for j < len(h) && (h[j] == ' ' || h[j] == '\t') {
-			j++
-		}
-		if j >= len(h) || h[j] != '=' {
-			// A bare token: an auth-scheme name ("Bearer") or a param with
-			// no value. Move on.
-			i = j
-			continue
-		}
-		i = j + 1
-		for i < len(h) && (h[i] == ' ' || h[i] == '\t') {
-			i++
-		}
-		var val string
-		if i < len(h) && h[i] == '"' {
-			i++
-			var b strings.Builder
-			for i < len(h) && h[i] != '"' {
-				if h[i] == '\\' && i+1 < len(h) {
-					i++
-				}
-				b.WriteByte(h[i])
-				i++
-			}
-			if i < len(h) {
-				i++ // closing quote
-			}
-			val = b.String()
-		} else {
-			s := i
-			for i < len(h) && h[i] != ',' && h[i] != ' ' && h[i] != '\t' {
-				i++
-			}
-			val = h[s:i]
-		}
-		if strings.EqualFold(strings.TrimSpace(key), name) {
-			return strings.TrimSpace(val)
-		}
-	}
-	return ""
-}
+func scanAuthParam(h, name string) string { return mcp.AuthParam(h, name) }
 
 // ProbeResourceMetadataURL asks the resource server where its
 // protected-resource metadata lives, by making one unauthenticated request

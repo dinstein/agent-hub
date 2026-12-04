@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dinstein/agent-hub/internal/mcp"
 )
 
 // Mode is the interactive authorization mode (docs/status/oauth.md).
@@ -57,9 +59,9 @@ type LoginRequest struct {
 	// ServerID keys the vault entries. Required.
 	ServerID string
 	// Issuer is the authorization server. Either Issuer or ResourceURL
-	// must be set. A non-empty Issuer PINS the authorization server and
-	// skips RFC 9728 discovery entirely; ResourceURL takes the RFC 9728
-	// route and is only consulted when Issuer is empty. The pin wins
+	// must be set. A non-empty Issuer pins the authorization server and
+	// skips RFC 9728 discovery. ResourceURL still identifies the token's
+	// intended audience when it is supplied with an issuer pin. The pin wins
 	// because it is an explicit operator override (`--issuer`, or
 	// ServerEntry.OAuth.Issuer): it exists precisely for resource servers
 	// that publish no usable protected-resource metadata, so letting
@@ -78,6 +80,9 @@ type LoginRequest struct {
 	// Scopes is the requested scope set, sent verbatim. This package never
 	// appends offline_access (see ScopeOfflineAccess).
 	Scopes []string
+	// StepUpScopes is the operator-confirmed scope set from a 403 challenge.
+	// It is added to the previous grant's requested scopes.
+	StepUpScopes []string
 	// AuthorizationEndpoint REPLACES the discovered authorization_endpoint.
 	//
 	// This is a deliberate deviation from RFC 8414, where that endpoint has
@@ -218,6 +223,28 @@ func (f *Flow) Login(ctx context.Context, req LoginRequest) (*LoginResult, error
 		prev = nil
 	}
 
+	if len(req.StepUpScopes) != 0 {
+		if prev == nil || prev.Resource != disc.Resource {
+			return nil, withServer(newFlowError(ErrorTypeAuthorization,
+				fmt.Errorf("scope step-up requires a previous OAuth grant for this issuer and resource")), req.ServerID)
+		}
+		base := prev.RequestedScopes
+		if len(base) == 0 {
+			base = mcp.OAuthScopes(prev.Scope)
+		}
+		req.Scopes = append([]string(nil), base...)
+		seen := make(map[string]bool, len(base))
+		for _, scope := range base {
+			seen[scope] = true
+		}
+		for _, scope := range req.StepUpScopes {
+			if !seen[scope] {
+				req.Scopes = append(req.Scopes, scope)
+				seen[scope] = true
+			}
+		}
+	}
+
 	mode := SelectMode(req.Mode, md, req.Open != nil)
 	if mode == ModeDevice && req.ResponseIssuer != "" {
 		return nil, withServer(newFlowError(ErrorTypeAuthorization,
@@ -245,6 +272,13 @@ func (f *Flow) discover(ctx context.Context, req LoginRequest) (*DiscoveryResult
 	res, err := f.discoverMetadata(ctx, req)
 	if err != nil {
 		return nil, err
+	}
+	if res.Resource == "" && strings.TrimSpace(req.ResourceURL) != "" {
+		resource, err := parseAbsoluteURL(req.ResourceURL)
+		if err != nil {
+			return nil, err
+		}
+		res.Resource = canonicalResource(resource)
 	}
 	return f.pinAuthorizationEndpoint(res, req.AuthorizationEndpoint)
 }
@@ -524,14 +558,20 @@ func (f *Flow) loginDevice(ctx context.Context, req LoginRequest, disc *Discover
 // persist writes the two vault entries and returns the result.
 func (f *Flow) persist(ctx context.Context, req LoginRequest, disc *DiscoveryResult, creds *ClientCredentials, kind string, prev *State, tok *TokenResponse, mode Mode, redirectURI string, port int) (*LoginResult, error) {
 	next := State{
-		TokenEndpoint: disc.Metadata.TokenEndpoint,
-		Issuer:        disc.Metadata.Issuer,
-		ClientID:      creds.ClientID,
-		ClientSecret:  creds.ClientSecret,
-		RegistrarKind: kind,
-		Resource:      disc.Resource,
-		RedirectURI:   redirectURI,
-		CallbackPort:  port,
+		TokenEndpoint:   disc.Metadata.TokenEndpoint,
+		Issuer:          disc.Metadata.Issuer,
+		ClientID:        creds.ClientID,
+		ClientSecret:    creds.ClientSecret,
+		RegistrarKind:   kind,
+		Resource:        disc.Resource,
+		RedirectURI:     redirectURI,
+		CallbackPort:    port,
+		Scope:           strings.Join(req.Scopes, " "),
+		RequestedScopes: req.Scopes,
+	}
+	if len(req.StepUpScopes) != 0 {
+		// An older refresh grant cannot restore the newly granted scopes.
+		prev = nil
 	}
 	if prev != nil && (prev.ClientID != next.ClientID || prev.ClientSecret != next.ClientSecret ||
 		prev.Resource != next.Resource) {
