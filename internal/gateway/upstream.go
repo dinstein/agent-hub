@@ -67,7 +67,11 @@ func (g *gateway) handleRequest(req *mcp.Request) {
 		ctx, cancel := context.WithCancel(g.lifeCtx)
 		g.registerInflight(req.ID, cancel)
 		g.handlers.Add(1)
-		go g.handleToolsCall(ctx, req)
+		var headers map[string][]string
+		if g.takeHTTPArgumentHeaders != nil {
+			headers = g.takeHTTPArgumentHeaders(req.ID)
+		}
+		go g.handleToolsCall(ctx, req, headers)
 	case methodShutdown:
 		// Acknowledge; the client follows up with the exit notification or
 		// closes the stream.
@@ -359,7 +363,7 @@ func (g *gateway) handleToolsList(req *mcp.Request) {
 //   - unknown → DROPPED, fail-closed. It is never reinterpreted as a
 //     meta-tool, not even when it looks like one (a bare name under a cold
 //     catalog is exactly that case).
-func (g *gateway) handleToolsCall(ctx context.Context, req *mcp.Request) {
+func (g *gateway) handleToolsCall(ctx context.Context, req *mcp.Request, headers map[string][]string) {
 	defer g.handlers.Done()
 	defer g.unregisterInflight(req.ID)
 	defer func() {
@@ -390,6 +394,10 @@ func (g *gateway) handleToolsCall(ctx context.Context, req *mcp.Request) {
 	s := g.currentSurface()
 	kind := s.Classify(p.Name)
 	g.ledgerSetSurface(req.ID, kind.String())
+	if (kind == discovery.KindMeta || kind == discovery.KindGroup) && len(headers) != 0 {
+		g.reply(mcp.NewErrorResponse(req.ID, &mcp.Error{Code: mcp.CodeHeaderMismatch, Message: "unexpected tool argument header"}))
+		return
+	}
 	switch kind {
 	case discovery.KindMeta:
 		g.handleMetaCall(ctx, req, s, p)
@@ -398,7 +406,7 @@ func (g *gateway) handleToolsCall(ctx context.Context, req *mcp.Request) {
 		g.replyResult(req.ID, s.HandleGroup(p.Name))
 	case discovery.KindTool:
 		g.guard.ObserveOther()
-		g.execTool(ctx, req, p.Name, p.Arguments)
+		g.execTool(ctx, req, p.Name, p.Arguments, headers)
 	default:
 		if rt, _, _ := g.catalog(); routable(rt, p.Name) {
 			// Routable but not on the surface: the name exists in the catalog
@@ -406,7 +414,7 @@ func (g *gateway) handleToolsCall(ctx context.Context, req *mcp.Request) {
 			// enforcement point (docs/architecture.md#what-a-call-passes-through) and owns that rejection with
 			// its stable code, so the call still enters the pipeline — where
 			// it is denied, never executed.
-			g.execTool(ctx, req, p.Name, p.Arguments)
+			g.execTool(ctx, req, p.Name, p.Arguments, headers)
 			return
 		}
 		// Fail-closed drop: the name resolves to nothing at all. It is never
@@ -435,7 +443,7 @@ func routable(rt *router.Router, name string) bool {
 //
 // If the request was cancelled (per-request cancel or gateway shutdown) no
 // response is sent — MCP receivers of a cancellation must not expect one.
-func (g *gateway) execTool(ctx context.Context, req *mcp.Request, exposed string, args json.RawMessage) {
+func (g *gateway) execTool(ctx context.Context, req *mcp.Request, exposed string, args json.RawMessage, headers map[string][]string) {
 	rt, ready, pending := g.catalog()
 
 	// Host-served providers (the skills face, docs/subsystems/skills.md) resolve BEFORE
@@ -450,6 +458,9 @@ func (g *gateway) execTool(ctx context.Context, req *mcp.Request, exposed string
 			annotations: def.Annotations,
 			provider:    "host",
 			call: func(ctx context.Context) (*mcp.CallResult, error) {
+				if err := mcp.CheckToolArgumentHeaders(def.InputSchema, args, headers); err != nil {
+					return nil, err
+				}
 				return prov.Call(ctx, route.RawTool, args)
 			},
 		}, args)
@@ -499,6 +510,9 @@ func (g *gateway) execTool(ctx context.Context, req *mcp.Request, exposed string
 		// to deny must not cause either. The route — and therefore
 		// visibility, scope and audit — is the base server either way.
 		call: func(ctx context.Context) (*mcp.CallResult, error) {
+			if err := mcp.CheckToolArgumentHeaders(def.InputSchema, args, headers); err != nil {
+				return nil, err
+			}
 			lease, err := g.acquire(ctx, srv, route.ServerID)
 			if err != nil {
 				g.log.Warn("derived instance unavailable",

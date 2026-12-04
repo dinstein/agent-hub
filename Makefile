@@ -139,6 +139,7 @@ FUZZ_TARGETS := \
 	./internal/clients:FuzzBlankJSONC \
 	./internal/clients:FuzzSpliceEntryKeepsEverythingElse \
 	./internal/mcp:FuzzDecodeHeaderValue \
+	./internal/mcp:FuzzToolArgumentHeaders \
 	./internal/discovery:FuzzSearchQuery
 FUZZ ?=
 

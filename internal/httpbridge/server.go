@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/dinstein/agent-hub/internal/eventlog"
@@ -371,7 +372,17 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request, c *Caller
 		sess = resolved
 	}
 
-	res := s.dispatcher.Dispatch(r.Context(), c, sess, req)
+	ctx := r.Context()
+	if req.Method == mcp.MethodToolsCall && stateless2026Request(req) {
+		headers := make(map[string][]string)
+		for key, values := range r.Header {
+			if key = strings.ToLower(key); strings.HasPrefix(key, strings.ToLower(mcp.ArgumentHeaderPrefix)) {
+				headers[key] = values
+			}
+		}
+		ctx = mcp.WithReceivedToolArgumentHeaders(ctx, headers)
+	}
+	res := s.dispatcher.Dispatch(ctx, c, sess, req)
 	if res == nil {
 		res = mcp.NewErrorResponse(req.ID, &mcp.Error{
 			Code: mcp.CodeInternalError, Message: "agenthub produced no response",

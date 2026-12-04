@@ -214,6 +214,10 @@ type gateway struct {
 	// <data> without threading it through every call.
 	resolver *platform.Resolver
 
+	// HTTP tool headers are collected by the in-process connection, keyed
+	// by its wire request ID and consumed by the read loop.
+	takeHTTPArgumentHeaders func(mcp.ID) map[string][]string
+
 	fw    *mcp.FrameWriter
 	pipe  *pipeline.Pipeline
 	cache *toolCache

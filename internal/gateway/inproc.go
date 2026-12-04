@@ -52,8 +52,9 @@ type Conn struct {
 
 	nextID atomic.Int64
 
-	mu      sync.Mutex
-	pending map[string]chan *mcp.Response
+	mu              sync.Mutex
+	pending         map[string]chan *mcp.Response
+	argumentHeaders map[string]map[string][]string
 	// subs are the live consumers of the gateway→client direction
 	// (subscribe.go). Guarded by the same mutex as pending, because both are
 	// touched by the read loop on every frame.
@@ -85,16 +86,18 @@ func Open(cfg Config) (*Conn, error) {
 
 	ctx, stop := context.WithCancel(context.Background())
 	c := &Conn{
-		g:        g,
-		fw:       mcp.NewFrameWriter(inW),
-		inW:      inW,
-		outW:     outW,
-		outR:     outR,
-		stop:     stop,
-		runDone:  make(chan struct{}),
-		readDone: make(chan struct{}),
-		pending:  make(map[string]chan *mcp.Response),
+		g:               g,
+		fw:              mcp.NewFrameWriter(inW),
+		inW:             inW,
+		outW:            outW,
+		outR:            outR,
+		stop:            stop,
+		runDone:         make(chan struct{}),
+		readDone:        make(chan struct{}),
+		pending:         make(map[string]chan *mcp.Response),
+		argumentHeaders: make(map[string]map[string][]string),
 	}
+	g.takeHTTPArgumentHeaders = c.takeHTTPArgumentHeaders
 	go func() {
 		defer close(c.runDone)
 		defer g.shutdown()
@@ -129,6 +132,9 @@ func (c *Conn) Do(ctx context.Context, req *mcp.Request) *mcp.Response {
 		return errorResponse(req.ID, mcp.CodeInternalError, ErrConnClosed.Error())
 	}
 	c.pending[wireID.Key()] = ch
+	if headers := mcp.ReceivedToolArgumentHeaders(ctx); headers != nil {
+		c.argumentHeaders[wireID.Key()] = headers
+	}
 	c.mu.Unlock()
 	defer func() {
 		c.mu.Lock()
@@ -138,6 +144,7 @@ func (c *Conn) Do(ctx context.Context, req *mcp.Request) *mcp.Response {
 
 	frame := mcp.NewRequest(wireID, req.Method, req.Params)
 	if err := c.fw.WriteFrame(frame); err != nil {
+		_ = c.takeHTTPArgumentHeaders(wireID)
 		return errorResponse(req.ID, mcp.CodeInternalError, "agenthub could not reach its gateway: "+err.Error())
 	}
 
@@ -155,6 +162,14 @@ func (c *Conn) Do(ctx context.Context, req *mcp.Request) *mcp.Response {
 		out.ID = req.ID
 		return &out
 	}
+}
+
+func (c *Conn) takeHTTPArgumentHeaders(id mcp.ID) map[string][]string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	headers := c.argumentHeaders[id.Key()]
+	delete(c.argumentHeaders, id.Key())
+	return headers
 }
 
 // Notify forwards one notification. Notifications are never answered, so a

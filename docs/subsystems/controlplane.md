@@ -371,7 +371,9 @@ socket, where identity is an OS peer credential and no tokens exist.
 
 Modern POST requests, including `subscriptions/listen`, fail before dispatch if
 their required metadata or routing headers are absent or disagree. Legacy
-session requests retain their own header requirements.
+session requests retain their own header requirements. Modern tool argument
+headers are passed to the gateway by request ID and checked against the
+routed tool's advertised schema after the normal gates, before execution.
 
 **Binding is itself an authorization decision.** A listener with no admin token, no active agent token and
 no registered clients would treat every local process as a legitimate agent, so `AuthorizeBind` **refuses**

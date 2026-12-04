@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dinstein/agent-hub/internal/calllog"
+	"github.com/dinstein/agent-hub/internal/logx"
 	"github.com/dinstein/agent-hub/internal/mcp"
 	"github.com/dinstein/agent-hub/internal/mcp/transport"
 	"github.com/dinstein/agent-hub/internal/mrtr"
@@ -627,13 +628,50 @@ func (s *Server) callTransport(
 		return nil, &transport.Error{Class: transport.ClassUnavailable, Err: transport.ErrClosed}
 	}
 	if !s.trace.Enabled() {
-		return tr.Call(ctx, method, params)
+		return s.sendCall(ctx, tr, method, params)
 	}
 	s.trace.sent(o, seq, method, params)
 	start := time.Now()
-	raw, err := tr.Call(ctx, method, params)
+	raw, err := s.sendCall(ctx, tr, method, params)
 	s.trace.recv(o, seq, method, raw, err, time.Since(start))
 	return raw, err
+}
+
+// sendCall keeps schema-driven HTTP headers at the transport boundary.
+func (s *Server) sendCall(ctx context.Context, tr transport.Transport, method string, params json.RawMessage) (json.RawMessage, error) {
+	if method != mcp.MethodToolsCall || !transport.UsesToolArgumentHeaders(tr) {
+		return tr.Call(ctx, method, params)
+	}
+	var tool struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(params, &tool); err != nil {
+		return nil, &transport.Error{Class: transport.ClassFatal, Err: err}
+	}
+	var schema json.RawMessage
+	s.mu.Lock()
+	for _, def := range s.tools {
+		if def.Name == tool.Name {
+			schema = def.InputSchema
+			break
+		}
+	}
+	s.mu.Unlock()
+	return transport.CallHTTPTool(ctx, tr, params, schema)
+}
+
+// httpCatalog drops definitions that a modern HTTP client cannot use.
+func (s *Server) httpCatalog(tr transport.Transport, tools []mcp.ToolDef) []mcp.ToolDef {
+	if !transport.UsesToolArgumentHeaders(tr) {
+		return tools
+	}
+	return slices.DeleteFunc(tools, func(tool mcp.ToolDef) bool {
+		_, err := mcp.ToolArgumentHeaders(tool.InputSchema)
+		if err != nil {
+			s.log.Warn("invalid tool header annotation", logx.Tool(tool.Name), "error", err)
+		}
+		return err != nil
+	})
 }
 
 // respawnCause names what made a respawn happen. It exists because for as
@@ -821,7 +859,7 @@ func (s *Server) dialAndInit(ctx context.Context) (transport.Transport, *mcp.Ini
 		_ = tr.Close()
 		return nil, nil, nil, err
 	}
-	return tr, initRes, tools, nil
+	return tr, initRes, s.httpCatalog(tr, tools), nil
 }
 
 // capabilityNames renders a server's declared capabilities as their sorted
@@ -914,6 +952,7 @@ func (s *Server) refreshOnce(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("downstream %q: refresh tools: %w", s.spec.ID, err)
 	}
+	tools = s.httpCatalog(s.transport(), tools)
 	s.mu.Lock()
 	s.tools = tools
 	s.mu.Unlock()

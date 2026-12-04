@@ -131,6 +131,37 @@ func (t *streamableHTTP) currentMeta() *mcp.RequestMeta {
 
 // Call implements Transport.
 func (t *streamableHTTP) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	return t.call(ctx, method, params, nil)
+}
+
+// UsesToolArgumentHeaders reports whether this connection has the modern HTTP binding.
+func UsesToolArgumentHeaders(tr Transport) bool {
+	t, ok := tr.(*streamableHTTP)
+	return ok && t.currentMeta() != nil
+}
+
+// CallHTTPTool mirrors schema-designated arguments on a modern HTTP tool request.
+func CallHTTPTool(ctx context.Context, tr Transport, params, schema json.RawMessage) (json.RawMessage, error) {
+	t, ok := tr.(*streamableHTTP)
+	if !ok || t.currentMeta() == nil {
+		return tr.Call(ctx, mcp.MethodToolsCall, params)
+	}
+	plan, err := mcp.ToolArgumentHeaders(schema)
+	if err != nil {
+		return nil, &Error{Class: ClassFatal, Err: err}
+	}
+	var p mcp.CallToolParams
+	if err := json.Unmarshal(params, &p); err != nil {
+		return nil, &Error{Class: ClassFatal, Err: err}
+	}
+	headers, err := mcp.ToolArgumentHeaderValues(plan, p.Arguments)
+	if err != nil {
+		return nil, &Error{Class: ClassFatal, Err: &mcp.Error{Code: mcp.CodeInvalidParams, Message: err.Error()}}
+	}
+	return t.call(ctx, mcp.MethodToolsCall, params, headers)
+}
+
+func (t *streamableHTTP) call(ctx context.Context, method string, params any, headers map[string]string) (json.RawMessage, error) {
 	raw, err := marshalParams(params)
 	if err != nil {
 		return nil, &Error{Class: ClassFatal, Err: err}
@@ -147,7 +178,7 @@ func (t *streamableHTTP) Call(ctx context.Context, method string, params any) (j
 		return nil, err
 	}
 
-	resp, terr := t.post(ctx, body, method, nameForHeader(raw), versionForHeader(raw))
+	resp, terr := t.post(ctx, body, method, nameForHeader(raw), versionForHeader(raw), headers)
 	if terr != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			t.sendCancelled(id, ctxErr)
@@ -199,7 +230,7 @@ func (t *streamableHTTP) Notify(ctx context.Context, method string, params any) 
 	if err != nil {
 		return err
 	}
-	resp, terr := t.post(ctx, body, method, "", versionForHeader(raw))
+	resp, terr := t.post(ctx, body, method, "", versionForHeader(raw), nil)
 	if terr != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
@@ -271,7 +302,7 @@ func (t *streamableHTTP) stateErr() *Error {
 // method (a JSON-RPC response being POSTed back) suppresses them.
 // declared is the protocol version the body's _meta carries, and wins over
 // transport state for the MCP-Protocol-Version header: the two MUST agree.
-func (t *streamableHTTP) post(ctx context.Context, body []byte, method, name, declared string) (*http.Response, *Error) {
+func (t *streamableHTTP) post(ctx context.Context, body []byte, method, name, declared string, headers map[string]string) (*http.Response, *Error) {
 	req, err := t.newRequest(ctx, http.MethodPost, t.endpoint, body)
 	if err != nil {
 		return nil, &Error{Class: ClassFatal, Err: fmt.Errorf("build request: %w", err)}
@@ -289,6 +320,16 @@ func (t *streamableHTTP) post(ctx context.Context, body []byte, method, name, de
 		}
 	}
 	t.applyProtocolHeaders(req, declared)
+	if method == mcp.MethodToolsCall && t.currentMeta() != nil {
+		for key := range req.Header {
+			if strings.HasPrefix(strings.ToLower(key), strings.ToLower(mcp.ArgumentHeaderPrefix)) {
+				req.Header.Del(key)
+			}
+		}
+		for key, value := range headers {
+			req.Header.Set(key, value)
+		}
+	}
 
 	resp, err := t.client.Do(req)
 	if err != nil {
@@ -1031,7 +1072,7 @@ func (t *streamableHTTP) answerPeer(h PeerHandler, req *mcp.Request) {
 	}
 	// A JSON-RPC response POSTed back carries no params and so declares no
 	// version of its own; it is also a ≤ 2025-11-25 reverse-RPC mechanism.
-	httpResp, terr := t.post(ctx, body, "", "", "")
+	httpResp, terr := t.post(ctx, body, "", "", "", nil)
 	if terr != nil {
 		return // best effort: the next call will surface the real state
 	}
@@ -1062,7 +1103,7 @@ func (t *streamableHTTP) sendCancelled(id mcp.ID, cause error) {
 	}
 	ctx, cancel := context.WithTimeout(t.ctx, cancelForwardTimeout)
 	defer cancel()
-	resp, terr := t.post(ctx, body, mcp.NotificationCancelled, "", versionForHeader(raw))
+	resp, terr := t.post(ctx, body, mcp.NotificationCancelled, "", versionForHeader(raw), nil)
 	if terr == nil {
 		drainClose(resp)
 	}

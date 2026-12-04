@@ -35,6 +35,11 @@ as unable to advance, and `maxToolPages` bounds how long a downstream can make a
 them truncates.** A partial catalogue returned as a complete one is the failure the walk exists to
 prevent.
 
+On modern Streamable HTTP connections, tools with invalid `x-mcp-header` annotations are
+filtered out of the catalogue. For valid tool calls, AgentHub mirrors only annotated argument
+values present at their exact paths. The headers are regenerated on the downstream hop using
+that connection's current tool schema.
+
 ## Breaker, retries, respawn
 
 **The circuit breaker decides before enqueueing**, so during cooldown the caller fails immediately with

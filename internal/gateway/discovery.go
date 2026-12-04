@@ -112,7 +112,7 @@ func (g *gateway) handleMetaCall(ctx context.Context, req *mcp.Request, s *disco
 			g.replyResolveFailure(req, err)
 			return
 		}
-		g.execTool(ctx, req, t.Exposed, args)
+		g.execTool(ctx, req, t.Exposed, args, nil)
 
 	case discovery.MetaFetchResult:
 		g.guard.ObserveOther()
