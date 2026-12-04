@@ -108,14 +108,14 @@ func (g *gateway) handleMetaCall(ctx context.Context, req *mcp.Request, s *disco
 	switch p.Name {
 	case discovery.MetaStatus:
 		g.guard.ObserveOther()
-		g.replyResult(req.ID, s.HandleStatus(g.connDiagnosis(g.currentScope())))
+		g.replyResult(req, s.HandleStatus(g.connDiagnosis(g.currentScope())))
 
 	case discovery.MetaSearchTools:
 		// The guard is advanced BY Search (it is the search observer); no
 		// ObserveOther here, or every search would clear its own streak.
 		res, sr := s.HandleSearch(p.Arguments, g.guard)
 		g.logSearch(sr)
-		g.replyResult(req.ID, res)
+		g.replyResult(req, res)
 
 	case discovery.MetaDescribeTool:
 		// describe_tool is a read of the surface, like status: it advances
@@ -123,7 +123,7 @@ func (g *gateway) handleMetaCall(ctx context.Context, req *mcp.Request, s *disco
 		// executes nothing.
 		g.guard.ObserveOther()
 		res, _ := s.HandleDescribe(p.Arguments)
-		g.replyResult(req.ID, res)
+		g.replyResult(req, res)
 
 	case discovery.MetaCallTool:
 		g.guard.ObserveOther()
@@ -172,7 +172,7 @@ func (g *gateway) replyResolveFailure(req *mcp.Request, err error) {
 			return
 		}
 	}
-	g.replyResult(req.ID, discovery.ErrorResult(err))
+	g.replyResult(req, discovery.ErrorResult(err))
 }
 
 // handleFetchResult serves one page of a previously truncated result.
@@ -185,7 +185,7 @@ func (g *gateway) replyResolveFailure(req *mcp.Request, err error) {
 func (g *gateway) handleFetchResult(ctx context.Context, req *mcp.Request, raw json.RawMessage) {
 	args, err := discovery.ParseFetchResult(raw)
 	if err != nil {
-		g.replyResult(req.ID, discovery.ErrorResult(err))
+		g.replyResult(req, discovery.ErrorResult(err))
 		return
 	}
 	// args.Limit is accepted by the frozen schema but NOT honoured: page size
@@ -197,7 +197,7 @@ func (g *gateway) handleFetchResult(ctx context.Context, req *mcp.Request, raw j
 	if !ok {
 		g.log.Info("fetch_result miss", "cursor", args.Cursor)
 	}
-	g.replyResult(req.ID, res)
+	g.replyResult(req, res)
 }
 
 // logSearch records the search trace: tool names, scores and query

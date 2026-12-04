@@ -232,8 +232,10 @@ body to an in-memory pipe and write requests into the same frame reader the stdi
 `Counters()` is the seam that proves it: gate counts on the in-process path must match stdio exactly.
 
 **`subscribe.go` is the gateway→client direction on that face, and it is a fan-out because one `Conn` has
-many clients.** A Conn is per-credential and shared by every HTTP session that credential opened, so each
-consumer takes a `Subscription` and `internal/httpbridge` turns one into an SSE response. Delivery is
+many clients.** A Conn is per-credential and shared by every HTTP session that credential opened.
+Tool results use the revision declared by each request. A modern tool request cannot introduce
+`resultType` or freshness hints into a subsequent legacy response. Each notification consumer
+takes a `Subscription` and `internal/httpbridge` turns one into an SSE response. Delivery is
 **coalescing, latest-wins per method**, not buffered: every notification this face carries is an edge
 with no payload the client needs, so collapsing two costs nothing — while a fixed buffer that fills has
 to drop the NEWEST edge, which is precisely how a client ends up believing a stale tool set. `offer`

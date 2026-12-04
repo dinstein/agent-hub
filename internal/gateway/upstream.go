@@ -243,6 +243,23 @@ func (g *gateway) handleDiscover(req *mcp.Request) {
 	g.reply(mcp.NewResponse(req.ID, raw))
 }
 
+func requestMeta(req *mcp.Request) *mcp.RequestMeta {
+	var params struct {
+		Meta *mcp.RequestMeta `json:"_meta"`
+	}
+	if len(req.Params) == 0 || json.Unmarshal(req.Params, &params) != nil {
+		return nil
+	}
+	return params.Meta
+}
+
+// modernToolResult selects the result envelope for the request being answered.
+// Several HTTP sessions can share a gateway and use different revisions.
+func modernToolResult(req *mcp.Request) bool {
+	meta := requestMeta(req)
+	return meta != nil && meta.ProtocolVersion == mcp.Version2026
+}
+
 // acceptRequestMeta inspects the per-request _meta a 2026-07-28 client
 // carries (stateless protocol). Absence is fine — a stateful session has
 // no _meta on its requests. Presence switches the session into stateless
@@ -256,40 +273,34 @@ func (g *gateway) handleDiscover(req *mcp.Request) {
 // Reports whether dispatch should proceed; false means the rejection was
 // already sent.
 func (g *gateway) acceptRequestMeta(req *mcp.Request) bool {
-	if len(req.Params) == 0 {
+	meta := requestMeta(req)
+	if meta == nil || meta.ProtocolVersion == "" {
 		return true
 	}
-	var probe struct {
-		Meta *mcp.RequestMeta `json:"_meta"`
-	}
-	if err := json.Unmarshal(req.Params, &probe); err != nil || probe.Meta == nil ||
-		probe.Meta.ProtocolVersion == "" {
-		return true // no protocol _meta; params may not even be an object
-	}
-	if probe.Meta.ProtocolVersion != mcp.Version2026 {
+	if meta.ProtocolVersion != mcp.Version2026 {
 		// The payload is what makes the refusal actionable: the client is
 		// told to retry with a version from the list, so the list has to be
 		// in the answer. Only Version2026 is offered here, not
 		// SupportedVersions — this is the stateless face, and the older
 		// members of that list are reachable through initialize instead.
 		g.reply(mcp.NewErrorResponse(req.ID, mcp.NewUnsupportedVersionError(
-			probe.Meta.ProtocolVersion, []string{mcp.Version2026},
+			meta.ProtocolVersion, []string{mcp.Version2026},
 			fmt.Sprintf(
 				"per-request _meta declares protocol %q; this gateway serves %q statelessly — earlier versions use the initialize handshake",
-				probe.Meta.ProtocolVersion, mcp.Version2026))))
+				meta.ProtocolVersion, mcp.Version2026))))
 		return false
 	}
 	g.mu.Lock()
 	first := !g.stateless
 	g.stateless = true
 	g.protocol = mcp.Version2026
-	g.clientCaps = probe.Meta.ClientCapabilities
+	g.clientCaps = meta.ClientCapabilities
 	wasInitialized := g.initialized
 	g.initialized = true
 	ready := g.ready
 	g.mu.Unlock()
 	if first {
-		g.log.Info("stateless upstream session", "client_name", clientName(probe.Meta.ClientInfo))
+		g.log.Info("stateless upstream session", "client_name", clientName(meta.ClientInfo))
 	}
 	if first && !wasInitialized {
 		// The HTTP fan-out may already have listeners. A modern stdio
@@ -334,7 +345,7 @@ const listTTLMs int64 = 60_000
 // decides how many of the visible names are printed.
 func (g *gateway) handleToolsList(req *mcp.Request, modernHTTP bool) {
 	res := mcp.ListToolsResult{Tools: g.currentSurface(modernHTTP).List()}
-	if g.statelessSession() {
+	if modernToolResult(req) {
 		// 2026-07-28 requires resultType and the freshness hints on every
 		// list result. cacheScope is private: the surface is a per-session
 		// scope projection, never shareable across callers.
@@ -400,7 +411,7 @@ func (g *gateway) handleToolsCall(ctx context.Context, req *mcp.Request, headers
 		g.handleMetaCall(ctx, req, s, p)
 	case discovery.KindGroup:
 		g.guard.ObserveOther()
-		g.replyResult(req.ID, s.HandleGroup(p.Name))
+		g.replyResult(req, s.HandleGroup(p.Name))
 	case discovery.KindTool:
 		g.guard.ObserveOther()
 		g.execTool(ctx, req, p.Name, p.Arguments, headers)
@@ -607,10 +618,9 @@ func (g *gateway) runCall(ctx context.Context, req *mcp.Request, t callTarget, a
 	// One line per call is affordable: callFields is bounded and carries no
 	// arguments, and internal/jsonl rotates the file at 32 MiB.
 	g.log.Info("tools/call served", g.callFields(req, route, started)...)
-	// replyResult owns the marshal so resultType normalization (session
-	// generation, not downstream generation) has exactly one enforcement
-	// point for every result-shaped answer.
-	g.replyResult(req.ID, res)
+	// replyResult applies the requesting client's result envelope to
+	// every result-shaped answer.
+	g.replyResult(req, res)
 }
 
 // callFields is the identity every call outcome is reported under: the
@@ -678,18 +688,15 @@ func callError(err error) *mcp.Error {
 // grouped listings). A nil result is answered as an internal error rather
 // than as an empty success — a handler that produced nothing is a bug, and
 // silently delivering "no content" would hide it.
-func (g *gateway) replyResult(id mcp.ID, res *mcp.CallResult) {
+func (g *gateway) replyResult(req *mcp.Request, res *mcp.CallResult) {
 	if res == nil {
-		g.reply(mcp.NewErrorResponse(id, &mcp.Error{
+		g.reply(mcp.NewErrorResponse(req.ID, &mcp.Error{
 			Code: mcp.CodeInternalError, Message: "agenthub produced no result",
 		}))
 		return
 	}
-	// Normalize resultType to the SESSION's protocol generation, not the
-	// downstream's: a 2026 session must always see one, a stateful session
-	// must never see the member a 2026 downstream happened to include
-	// (docs/status/mcp-2026-07-28.md §7.5).
-	if g.statelessSession() {
+	// The client's declared revision determines the result envelope.
+	if modernToolResult(req) {
 		if res.ResultType == "" {
 			res.ResultType = mcp.ResultTypeComplete
 		}
@@ -722,10 +729,10 @@ func (g *gateway) replyResult(id mcp.ID, res *mcp.CallResult) {
 	res.Meta = mcp.StripReservedMetaKeys(res.Meta)
 	raw, err := json.Marshal(res)
 	if err != nil {
-		g.reply(mcp.NewErrorResponse(id, &mcp.Error{Code: mcp.CodeInternalError, Message: err.Error()}))
+		g.reply(mcp.NewErrorResponse(req.ID, &mcp.Error{Code: mcp.CodeInternalError, Message: err.Error()}))
 		return
 	}
-	g.reply(mcp.NewResponse(id, raw))
+	g.reply(mcp.NewResponse(req.ID, raw))
 }
 
 // replyUnroutable answers a name that resolves to nothing. While downstreams
