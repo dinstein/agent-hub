@@ -61,6 +61,12 @@ set into an immutable `Surface`. `SearchGuard` deliberately does not belong to `
 per-session, must outlive catalogue rebuilds, and yet must be reset on a scope change, so its lifecycle
 is the gateway's.
 
+The modern Streamable HTTP surface further omits tools whose `x-mcp-header` annotations have
+no valid wire representation, including tools discovered over stdio or legacy transports.
+The binding is chosen per request so a legacy HTTP session sharing the same gateway can still
+list and call those tools. Full, grouped and lazy discovery all use that request's filtered surface.
+A direct modern call naming such a tool fails schema validation after the configured gates.
+
 **One scope, three enforcement points.** `tools/list`, `search_tools`' candidate filtering and
 `call_tool`'s route validation all read the same `*scope.EffectiveScope`, and this package never
 re-derives visibility. `describe_tool` goes through the same `byExposed` map, so it is **structurally**

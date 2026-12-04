@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/dinstein/agent-hub/internal/discovery"
 	"github.com/dinstein/agent-hub/internal/logx"
@@ -36,27 +37,41 @@ import (
 // server; a per-server entry wins over it (docs/model.md).
 const budgetWildcard = "*"
 
-// currentSurface returns the exposure snapshot for the current (catalog,
-// scope) pair, rebuilding it only when that pair moved.
+// currentSurface returns the exposure snapshot for the request's binding,
+// current catalog and effective scope. HTTP header eligibility is applied
+// before the surface is rendered in any discovery mode.
 //
 // The cache key is discovery.Key{Generation, ScopeHash}: the catalog
 // generation is bumped on every router swap and the scope hash covers every
 // visibility-relevant field, so a stale surface can never be served — no
 // explicit invalidation exists, or could go missing.
-func (g *gateway) currentSurface() *discovery.Surface {
+func (g *gateway) currentSurface(modernHTTP bool) *discovery.Surface {
 	es := g.currentScope() // resolve OUTSIDE g.mu (the resolver takes its own locks)
 
 	g.mu.Lock()
 	rt, gen, cached := g.rt, g.catGen, g.surface
+	if modernHTTP {
+		cached = g.httpSurface
+	}
 	g.mu.Unlock()
 
 	key := discovery.CacheKeyOf(gen, es)
 	if cached != nil && cached.CacheKey() == key {
 		return cached
 	}
+	tools := discovery.Visible(rt, es)
+	if modernHTTP {
+		tools = slices.DeleteFunc(tools, func(tool discovery.Tool) bool {
+			_, err := mcp.ToolArgumentHeaders(tool.Def.InputSchema)
+			if err != nil {
+				g.log.Warn("invalid tool header annotation", logx.Tool(tool.Exposed), "error", err)
+			}
+			return err != nil
+		})
+	}
 	s := discovery.New(discovery.Options{
 		Mode:       discovery.ModeOf(es),
-		Tools:      discovery.Visible(rt, es),
+		Tools:      tools,
 		Pins:       g.pins,
 		Scope:      es,
 		Generation: gen,
@@ -68,7 +83,11 @@ func (g *gateway) currentSurface() *discovery.Surface {
 	// be published. A build over a catalog that has since been swapped is
 	// dropped instead (its key no longer describes the current state).
 	if g.catGen == gen {
-		g.surface = s
+		if modernHTTP {
+			g.httpSurface = s
+		} else {
+			g.surface = s
+		}
 	}
 	g.mu.Unlock()
 	return s
@@ -79,6 +98,7 @@ func (g *gateway) currentSurface() *discovery.Surface {
 func (g *gateway) invalidateSurfaceLocked() {
 	g.catGen++
 	g.surface = nil
+	g.httpSurface = nil
 }
 
 // handleMetaCall dispatches one of the five lazy meta-tools. Only status,

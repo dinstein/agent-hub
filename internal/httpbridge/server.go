@@ -373,11 +373,13 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request, c *Caller
 	}
 
 	ctx := r.Context()
-	if req.Method == mcp.MethodToolsCall && stateless2026Request(req) {
+	if (req.Method == mcp.MethodToolsCall || req.Method == mcp.MethodToolsList) && stateless2026Request(req) {
 		headers := make(map[string][]string)
-		for key, values := range r.Header {
-			if key = strings.ToLower(key); strings.HasPrefix(key, strings.ToLower(mcp.ArgumentHeaderPrefix)) {
-				headers[key] = values
+		if req.Method == mcp.MethodToolsCall {
+			for key, values := range r.Header {
+				if key = strings.ToLower(key); strings.HasPrefix(key, strings.ToLower(mcp.ArgumentHeaderPrefix)) {
+					headers[key] = values
+				}
 			}
 		}
 		ctx = mcp.WithReceivedToolArgumentHeaders(ctx, headers)

@@ -192,9 +192,9 @@ func decimalArgumentHeader(raw string) (string, bool) {
 
 type argumentHeadersKey struct{}
 
-// WithReceivedToolArgumentHeaders carries an HTTP request's parameter headers
-// across the in-process dispatcher. A non-nil empty map records that the
-// request was modern HTTP even though the caller supplied no headers.
+// WithReceivedToolArgumentHeaders carries modern HTTP tool binding data
+// across the in-process dispatcher. A non-nil empty map identifies a modern
+// HTTP tool request without parameter headers, including tools/list.
 func WithReceivedToolArgumentHeaders(ctx context.Context, headers map[string][]string) context.Context {
 	return context.WithValue(ctx, argumentHeadersKey{}, headers)
 }

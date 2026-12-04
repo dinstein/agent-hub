@@ -32,6 +32,10 @@ const (
 // downstream never blocks the protocol channel (and stays cancellable via
 // notifications/cancelled).
 func (g *gateway) handleRequest(req *mcp.Request) {
+	var headers map[string][]string
+	if g.takeHTTPArgumentHeaders != nil && (req.Method == mcp.MethodToolsList || req.Method == mcp.MethodToolsCall) {
+		headers = g.takeHTTPArgumentHeaders(req.ID)
+	}
 	// tools/call performs protocol-meta acceptance inside its handler, after
 	// the strict received record. Every other method keeps the fast inline
 	// path. This is what records even a tool access attempt whose declared
@@ -60,17 +64,13 @@ func (g *gateway) handleRequest(req *mcp.Request) {
 	case mcp.MethodPing:
 		g.reply(mcp.NewResponse(req.ID, json.RawMessage(`{}`)))
 	case mcp.MethodToolsList:
-		g.handleToolsList(req)
+		g.handleToolsList(req, headers != nil)
 	case mcp.MethodSubscriptionsListen:
 		g.handleSubscriptionsListen(req)
 	case mcp.MethodToolsCall:
 		ctx, cancel := context.WithCancel(g.lifeCtx)
 		g.registerInflight(req.ID, cancel)
 		g.handlers.Add(1)
-		var headers map[string][]string
-		if g.takeHTTPArgumentHeaders != nil {
-			headers = g.takeHTTPArgumentHeaders(req.ID)
-		}
 		go g.handleToolsCall(ctx, req, headers)
 	case methodShutdown:
 		// Acknowledge; the client follows up with the exit notification or
@@ -335,8 +335,8 @@ const listTTLMs int64 = 60_000
 // The router is never rebuilt for a scope or mode change: visibility is a
 // query-time projection (docs/model.md invariant 2), and the mode only
 // decides how many of the visible names are printed.
-func (g *gateway) handleToolsList(req *mcp.Request) {
-	res := mcp.ListToolsResult{Tools: g.currentSurface().List()}
+func (g *gateway) handleToolsList(req *mcp.Request, modernHTTP bool) {
+	res := mcp.ListToolsResult{Tools: g.currentSurface(modernHTTP).List()}
 	if g.statelessSession() {
 		// 2026-07-28 requires resultType and the freshness hints on every
 		// list result. cacheScope is private: the surface is a per-session
@@ -391,7 +391,7 @@ func (g *gateway) handleToolsCall(ctx context.Context, req *mcp.Request, headers
 	}
 	g.ledgerSetExposed(req.ID, p.Name)
 
-	s := g.currentSurface()
+	s := g.currentSurface(headers != nil)
 	kind := s.Classify(p.Name)
 	g.ledgerSetSurface(req.ID, kind.String())
 	if (kind == discovery.KindMeta || kind == discovery.KindGroup) && len(headers) != 0 {
@@ -409,11 +409,10 @@ func (g *gateway) handleToolsCall(ctx context.Context, req *mcp.Request, headers
 		g.execTool(ctx, req, p.Name, p.Arguments, headers)
 	default:
 		if rt, _, _ := g.catalog(); routable(rt, p.Name) {
-			// Routable but not on the surface: the name exists in the catalog
-			// and the SCOPE is what hides it. The scope gate is the
-			// enforcement point (docs/architecture.md#what-a-call-passes-through) and owns that rejection with
-			// its stable code, so the call still enters the pipeline — where
-			// it is denied, never executed.
+			// A routable name may be hidden by scope or the HTTP binding.
+			// Keep the single execution path: scope and tier decide first,
+			// then the binding validates the tool schema and argument headers
+			// before any downstream call.
 			g.execTool(ctx, req, p.Name, p.Arguments, headers)
 			return
 		}

@@ -214,8 +214,8 @@ type gateway struct {
 	// <data> without threading it through every call.
 	resolver *platform.Resolver
 
-	// HTTP tool headers are collected by the in-process connection, keyed
-	// by its wire request ID and consumed by the read loop.
+	// Modern HTTP tool requests are marked by the in-process connection,
+	// keyed by wire request ID. The value holds any tool argument headers.
 	takeHTTPArgumentHeaders func(mcp.ID) map[string][]string
 
 	fw    *mcp.FrameWriter
@@ -344,6 +344,7 @@ type gateway struct {
 	cat         router.Catalog                // raw-name projection of rt (scope input)
 	catGen      uint64                        // bumped on every rt swap; surface cache key
 	surface     *discovery.Surface            // cached exposure snapshot for (catGen, scope hash)
+	httpSurface *discovery.Surface            // same cache key, modern HTTP tools only
 	lastScope   *scope.EffectiveScope         // last scope pushed/listed (hash diff)
 	specs       []downstream.Spec             // applied enabled downstreams
 	ready       bool                          // live router built from real connections
