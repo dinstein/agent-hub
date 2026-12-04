@@ -115,22 +115,36 @@ func TestClientConnectDefaultPlacementIsUser(t *testing.T) {
 	project := t.TempDir()
 	t.Chdir(project)
 
-	userPath := filepath.Join(home, ".claude.json")
-	projectPath := filepath.Join(project, ".mcp.json")
+	userPath := filepath.Join(home, ".gemini", "config", "mcp_config.json")
+	projectPath := filepath.Join(project, ".agents", "mcp_config.json")
 
-	code, out, stderr := runCLI(t, "", "client", "connect", "claude-code", "--bin", "/opt/agenthub", "--json")
+	// Antigravity can create an empty user config when launched with no servers.
+	if err := os.MkdirAll(filepath.Dir(userPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	blank := " \n"
+	if err := os.WriteFile(userPath, []byte(blank), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, stderr := runCLI(t, "", "client", "connect", "agy", "--bin", "/opt/agenthub", "--json")
 	if code != ExitOK {
 		t.Fatalf("connect exit = %d, stderr: %s", code, stderr)
 	}
-	if plan := readPlan(t, out); plan.Path != userPath {
+	plan := readPlan(t, out)
+	if plan.Path != userPath {
 		t.Errorf("wrote to %q, want the user-level file %q", plan.Path, userPath)
+	}
+	data, err := os.ReadFile(plan.Backup)
+	if err != nil || string(data) != blank {
+		t.Fatalf("backup of blank config = %q, read error = %v", data, err)
 	}
 	if _, err := os.Stat(projectPath); !os.IsNotExist(err) {
 		t.Errorf("a bare connect touched the working tree: stat = %v", err)
 	}
 
 	// --placement project is how the old default is asked for.
-	code, out, stderr = runCLI(t, "", "client", "connect", "claude-code",
+	code, out, stderr = runCLI(t, "", "client", "connect", "agy",
 		"--placement", "project", "--bin", "/opt/agenthub", "--json")
 	if code != ExitOK {
 		t.Fatalf("connect --placement project exit = %d, stderr: %s", code, stderr)
@@ -140,7 +154,7 @@ func TestClientConnectDefaultPlacementIsUser(t *testing.T) {
 	}
 
 	// Bare disconnect takes the default target first...
-	code, _, stderr = runCLI(t, "", "client", "disconnect", "claude-code", "--json")
+	code, _, stderr = runCLI(t, "", "client", "disconnect", "agy", "--json")
 	if code != ExitOK {
 		t.Fatalf("disconnect exit = %d, stderr: %s", code, stderr)
 	}
@@ -149,7 +163,7 @@ func TestClientConnectDefaultPlacementIsUser(t *testing.T) {
 	}
 	// ...and then falls back to the project entry a pre-move connect left
 	// behind, instead of reporting "not connected" at a file that has it.
-	code, out, stderr = runCLI(t, "", "client", "disconnect", "claude-code", "--json")
+	code, out, stderr = runCLI(t, "", "client", "disconnect", "agy", "--json")
 	if code != ExitOK {
 		t.Fatalf("fallback disconnect exit = %d, stderr: %s", code, stderr)
 	}

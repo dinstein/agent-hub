@@ -254,6 +254,10 @@ func (f *jsonFormat) read(loc Location) (*jsonConfig, error) {
 	c.orig = data
 	c.mode = info.Mode().Perm()
 
+	if f.spec.blankConfigAllowed && len(bytes.TrimSpace(data)) == 0 {
+		return c, nil
+	}
+
 	parseFrom := data
 	if err := json.Unmarshal(data, &c.levels[0]); err != nil {
 		// A settings.json with comments in it is the normal case for

@@ -135,6 +135,9 @@ agenthub client ls                  # 谁接好了，谁在哪个 profile 上
 `client connect codex` 会替你运行 `codex mcp add`，先备份文件、事后再读回来核对。加 `--manual`
 可以让 agenthub 只打印命令而不执行。
 
+用 `agenthub client connect agy` 接入 Antigravity CLI。如果 Gemini CLI 原先绑定了 profile，
+先运行 `agenthub client bind agy <profile>`，让 Antigravity 使用同一个 profile。
+
 写好的配置文件只能说明意图。真正的确认是客户端自己：重启它，然后让它用一个工具。
 
 ## 东西都放在哪

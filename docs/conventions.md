@@ -124,6 +124,8 @@ They show up in early material; never use them.
   is read-and-terminate; edit the profile instead.
 - The `client` group is `ls | detect | inspect | connect | disconnect | bind | unbind`. There is no
   `import`: a client's existing servers are brought over by pasting its configuration.
+- The built-in client ID for Antigravity CLI is `agy`. It replaces the legacy `gemini-cli` adapter.
+  Bind `agy` to the desired profile before connecting it.
 - **`manual` prints the binary's own SKILL.md, and it is neither `skill doc` nor a flag.** Not under
   `skill`, because every invariant that group has is built for text the operator imported from elsewhere
   while this document is the binary describing itself; not a flag, because a flag that prints a document

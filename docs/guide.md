@@ -149,6 +149,9 @@ re-encoding TOML would cost you the comments and layout; `client connect codex` 
 you, backing the file up first and reading it back after. Pass `--manual` to have agenthub print the
 command rather than run it.
 
+Set up Antigravity CLI with `agenthub client connect agy`. If you used a profile with Gemini CLI,
+bind Antigravity to that profile first with `agenthub client bind agy <profile>`.
+
 A written config file only shows intent. The confirmation is the client itself: restart it and ask it to
 use a tool.
 

@@ -14,7 +14,7 @@ Behaviour is driven by the **shape** of the config, not by a branch per product.
 
 | Shape | Meaning | Rows | Clients |
 |---|---|---|---|
-| `ShapeServerMap` | a JSON file with `{"mcpServers": {…}}` at the top level | 9 | claude-code, claude-desktop, cursor, windsurf, cline, roo-code, gemini-cli, workbuddy, workbuddy-ai |
+| `ShapeServerMap` | a JSON file with `{"mcpServers": {…}}` at the top level | 9 | agy, claude-code, claude-desktop, cursor, windsurf, cline, roo-code, workbuddy, workbuddy-ai |
 | `ShapeNested` | the same map, buried under a key path inside a larger document | 2 | vscode (`mcp.servers`), zed (`context_servers`) |
 | `ShapeTOML` | a TOML document — **detect only, never rewrite** | 1 | codex |
 | `ShapeYAML` | a YAML document — **detect only, never rewrite** | 1 | continue |
@@ -23,6 +23,9 @@ Behaviour is driven by the **shape** of the config, not by a branch per product.
 Adding a client is one more row in `table.go`, not one more code path. `Shape.Writable()` is true only
 for the two JSON shapes. A row's `locs` is ordered project-first, but that is **read priority** — on a
 duplicate name the project-level definition wins — not a write preference.
+
+Antigravity CLI (`agy`) reads `mcpServers` from `~/.gemini/config/mcp_config.json` and
+`<workspace>/.agents/mcp_config.json`. [Antigravity MCP configuration](https://antigravity.google/docs/mcp)
 
 **Every row's `home` map answers for Windows too**, through one of three builders: `sameOnAll` for
 CLI-shaped clients whose dotfile sits in the profile identically everywhere, `perOS` where the base
@@ -72,7 +75,8 @@ opposite user actions. `classifyAccess` classifies as denied only on `errors.Is(
 whole operation with a `*ParseError`, leaving the file untouched. JSONC counts as unparseable on the
 non-splice path, and the error carries the specific JSONC diagnostic — the most common reason a real
 `settings.json` fails, where "invalid JSON" would read like a bug. Every `*ParseError` carries a
-hand-pasteable snippet.
+hand-pasteable snippet. Antigravity CLI creates a blank MCP file on startup when it has no servers.
+Its adapter reads a blank file as an empty configuration and backs it up before any write.
 
 **Anything over `MaxConfigSize` (64 MiB) is refused before any read.** The stat size is checked first,
 and `readLimited` catches it again with an `io.LimitReader` in case the file grows in between.

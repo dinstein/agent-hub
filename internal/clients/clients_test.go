@@ -92,8 +92,8 @@ func backupsOf(t *testing.T, e env, clientID string) []string {
 func TestTableCoversTheEcosystem(t *testing.T) {
 	e := newEnv(t, "darwin")
 	want := []string{
-		"claude-code", "claude-desktop", "cursor", "windsurf", "vscode",
-		"cline", "roo-code", "zed", "gemini-cli", "workbuddy", "workbuddy-ai",
+		"agy", "claude-code", "claude-desktop", "cursor", "windsurf", "vscode",
+		"cline", "roo-code", "zed", "workbuddy", "workbuddy-ai",
 		"continue", "codex", "open-webui",
 	}
 	ids := e.tbl.IDs()
@@ -106,8 +106,8 @@ func TestTableCoversTheEcosystem(t *testing.T) {
 			t.Errorf("client %q missing from the table (have %v)", id, ids)
 		}
 	}
-	if len(ids) < 10 {
-		t.Errorf("table has %d clients, want at least 10", len(ids))
+	if len(ids) != len(want) {
+		t.Errorf("table has %d clients (%v), want %d", len(ids), ids, len(want))
 	}
 
 	shapes := map[clients.Shape]int{}
@@ -549,6 +549,7 @@ func TestWindowsUserPathsAreTheOnesClientsRead(t *testing.T) {
 
 	code := filepath.Join(roaming, "Code", "User")
 	for _, tc := range []struct{ id, want string }{
+		{"agy", filepath.Join(e.home, ".gemini", "config", "mcp_config.json")},
 		{"claude-code", filepath.Join(e.home, ".claude.json")},
 		{"claude-desktop", filepath.Join(roaming, "Claude", "claude_desktop_config.json")},
 		{"cursor", filepath.Join(e.home, ".cursor", "mcp.json")},
@@ -557,7 +558,6 @@ func TestWindowsUserPathsAreTheOnesClientsRead(t *testing.T) {
 		{"cline", filepath.Join(code, "globalStorage", "saoudrizwan.claude-dev", "settings", "cline_mcp_settings.json")},
 		{"roo-code", filepath.Join(code, "globalStorage", "rooveterinaryinc.roo-cline", "settings", "mcp_settings.json")},
 		{"zed", filepath.Join(roaming, "Zed", "settings.json")},
-		{"gemini-cli", filepath.Join(e.home, ".gemini", "settings.json")},
 		{"workbuddy", filepath.Join(e.home, ".workbuddy", "mcp.json")},
 		{"workbuddy-ai", filepath.Join(e.home, ".workbuddy-ai", "mcp.json")},
 		{"codex", filepath.Join(e.home, ".codex", "config.toml")},

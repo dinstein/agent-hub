@@ -17,6 +17,8 @@ type clientSpec struct {
 	// the default WRITE target is chosen by placement,
 	// see defaultTarget.
 	locs []locSpec
+	// blankConfigAllowed lets a JSON client use a whitespace-only file for an empty config.
+	blankConfigAllowed bool
 	// nonJSON marks a probe-only shape (ShapeTOML / ShapeYAML) or the
 	// fileless ShapeRemote. Empty means the shape is derived from the
 	// first location's section.
@@ -125,6 +127,15 @@ func vscodeUserDir(tail ...string) map[string]locPath {
 // listed and probed in.
 var specs = []clientSpec{
 	{
+		id:                 "agy",
+		name:               "Antigravity CLI",
+		blankConfigAllowed: true,
+		locs: []locSpec{
+			{placement: Project, rel: []string{".agents", "mcp_config.json"}, section: mcpServers},
+			{placement: User, home: sameOnAll(".gemini", "config", "mcp_config.json"), section: mcpServers},
+		},
+	},
+	{
 		id:   "claude-code",
 		name: "Claude Code",
 		locs: []locSpec{
@@ -205,14 +216,6 @@ var specs = []clientSpec{
 				atHome(".config", "zed", "settings.json"),
 				atRoaming("Zed", "settings.json"),
 			)},
-		},
-	},
-	{
-		id:   "gemini-cli",
-		name: "Gemini CLI",
-		locs: []locSpec{
-			{placement: Project, rel: []string{".gemini", "settings.json"}, section: mcpServers},
-			{placement: User, home: sameOnAll(".gemini", "settings.json"), section: mcpServers},
 		},
 	},
 	{
