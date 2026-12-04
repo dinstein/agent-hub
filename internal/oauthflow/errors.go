@@ -25,10 +25,6 @@ var (
 	// ErrRegistration reports a failed dynamic client registration.
 	ErrRegistration = errors.New("oauthflow: client registration failed")
 
-	// ErrNotImplemented reports a seam that exists but has no
-	// implementation yet (see clientIDMetadataRegistrar).
-	ErrNotImplemented = errors.New("oauthflow: not implemented")
-
 	// ErrEntropy reports a crypto/rand failure. It is NEVER downgraded to
 	// a weaker random source or to PKCE method "plain".
 	ErrEntropy = errors.New("oauthflow: secure random source unavailable")

@@ -18,9 +18,10 @@ discovery ──► registration ──► authorization ──► token exchang
 ```
 
 Two structural choices to know before reading any of it: `Client` holds **two** `http.Client`s with
-different redirect policies, and `ClientRegistrar` is a three-implementation seam — DCR, Client ID
-Metadata Documents, an operator-provisioned client id — so replacing the deprecated mechanism is a
-constructor swap rather than a rewrite of the flow.
+different redirect policies. `ClientRegistrar` selects pre-registered credentials, a published
+Client ID Metadata Document when the issuer advertises support, or DCR. A login with a new
+issuer starts with fresh registration and grant state. A login that changes client identity or
+resource does not carry forward the earlier refresh grant.
 
 ## Credentials never reach a private address
 

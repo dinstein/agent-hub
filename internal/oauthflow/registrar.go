@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -198,43 +199,28 @@ func (r *dcrRegistrar) wrap(md *AuthServerMetadata, err error) error {
 
 // --- implementation 2: Client ID Metadata Documents (seam only) -----------
 
-// clientIDMetadataRegistrar is the successor mechanism to DCR: instead of
-// registering, the client publishes a metadata document at an https URL and
-// uses that URL as its client_id.
-//
-// It is deliberately unimplemented. The seam exists so that when DCR is
-// removed upstream the change is a constructor swap — docs/conventions.md#mcp-protocol-scope's
-// deprecation table lists it as the migration seam for DCR, and
-// docs/status/oauth.md marks this row "seam only". Implementing it requires
-// a hosting story for the document, which agenthub does not have yet.
+// clientIDMetadataRegistrar uses the document URL as the public client ID.
+// The operator publishes the document and the authorization server fetches it.
 type clientIDMetadataRegistrar struct {
-	// DocumentURL is the https URL that would serve the client metadata
-	// document and simultaneously be the client_id.
 	DocumentURL string
 }
 
-// NewClientIDMetadataRegistrar returns the Client ID Metadata Document
-// implementation of ClientRegistrar.
-//
-// The blocker is a hosting story, not a schedule: this can be implemented
-// once agenthub can publish a client metadata document at a stable https
-// URL. Until then Register returns ErrNotImplemented rather than silently
-// falling back to DCR — a silent fallback would hide the very migration this
-// seam exists to make visible.
 func NewClientIDMetadataRegistrar(documentURL string) ClientRegistrar {
 	return &clientIDMetadataRegistrar{DocumentURL: documentURL}
 }
 
-// Kind implements ClientRegistrar.
 func (r *clientIDMetadataRegistrar) Kind() string { return "client_id_metadata_document" }
 
-// Register implements ClientRegistrar.
-func (r *clientIDMetadataRegistrar) Register(context.Context, *AuthServerMetadata, RegistrationRequest) (*ClientCredentials, error) {
-	e := newFlowError(ErrorTypeRegistration,
-		fmt.Errorf("%w: client ID metadata documents are not implemented yet", ErrNotImplemented))
-	e.Registration = RegistrationNotAttempted
-	e.Suggestion = "use dynamic client registration or a preconfigured client_id for now"
-	return nil, e
+func (r *clientIDMetadataRegistrar) Register(_ context.Context, md *AuthServerMetadata, _ RegistrationRequest) (*ClientCredentials, error) {
+	u, err := url.Parse(r.DocumentURL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		u.Path == "" || u.Path == "/" || u.Fragment != "" {
+		return nil, newFlowError(ErrorTypeRegistration, fmt.Errorf("OAuth client metadata URL must be HTTPS with a non-root path"))
+	}
+	if md == nil || !md.ClientIDMetadataDocumentSupported {
+		return nil, newFlowError(ErrorTypeRegistration, fmt.Errorf("authorization server does not advertise client ID metadata document support"))
+	}
+	return &ClientCredentials{ClientID: r.DocumentURL}, nil
 }
 
 // --- implementation 3: preconfigured client -------------------------------

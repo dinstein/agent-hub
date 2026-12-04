@@ -96,8 +96,11 @@ type LoginRequest struct {
 	ClientName string
 	// Mode selects the interactive mode; ModeAuto uses SelectMode.
 	Mode Mode
-	// Registrar obtains client credentials. nil uses DCR.
+	// Registrar obtains explicitly configured client credentials. A nil
+	// registrar selects an issuer-bound registration, CIMD or DCR.
 	Registrar ClientRegistrar
+	// ClientMetadataURL is an operator-hosted HTTPS client metadata document.
+	ClientMetadataURL string
 	// Open opens a browser (loopback mode). nil means this host cannot.
 	Open BrowserOpener
 	// Paste reads the pasted callback (manual mode).
@@ -209,6 +212,11 @@ func (f *Flow) Login(ctx context.Context, req LoginRequest) (*LoginResult, error
 	if prevErr != nil && !errors.Is(prevErr, ErrNoState) {
 		return nil, withServer(prevErr, req.ServerID)
 	}
+	if prev != nil && prev.Issuer != md.Issuer {
+		// Client credentials and refresh grants belong to the issuer that
+		// returned them. Discovering a different issuer never migrates them.
+		prev = nil
+	}
 
 	mode := SelectMode(req.Mode, md, req.Open != nil)
 	if mode == ModeDevice && req.ResponseIssuer != "" {
@@ -310,13 +318,21 @@ func (f *Flow) discoverMetadata(ctx context.Context, req LoginRequest) (*Discove
 	}
 }
 
-// register returns client credentials, reusing prev's when present.
+// register selects explicit, pre-registered, metadata URL and dynamic
+// credentials in that order. Reuse always stays within the discovered issuer.
 func (f *Flow) register(ctx context.Context, req LoginRequest, md *AuthServerMetadata, prev *State, redirectURIs []string, grants []string) (*ClientCredentials, string, error) {
-	if prev != nil && strings.TrimSpace(prev.ClientID) != "" {
+	reg := req.Registrar
+	if reg == nil && prev != nil && prev.RegistrarKind == "preconfigured" && prev.ClientID != "" {
+		return &ClientCredentials{ClientID: prev.ClientID, ClientSecret: prev.ClientSecret}, prev.RegistrarKind, nil
+	}
+	if reg == nil && req.ClientMetadataURL != "" && md.ClientIDMetadataDocumentSupported {
+		reg = NewClientIDMetadataRegistrar(req.ClientMetadataURL)
+	}
+	if reg == nil && prev != nil && strings.TrimSpace(prev.ClientID) != "" &&
+		(prev.RegistrarKind != "client_id_metadata_document" || md.ClientIDMetadataDocumentSupported) {
 		return &ClientCredentials{ClientID: prev.ClientID, ClientSecret: prev.ClientSecret},
 			orDefault(prev.RegistrarKind, "reused"), nil
 	}
-	reg := req.Registrar
 	if reg == nil {
 		// DEPRECATED-UPSTREAM(dcr, earliest-removal: 2027-07-28)
 		reg = NewDCRRegistrar(f.Client)
@@ -426,7 +442,7 @@ func (f *Flow) loginManual(ctx context.Context, req LoginRequest, disc *Discover
 		}
 		redirect = "http://" + net.JoinHostPort(host, strconv.Itoa(port)) + path
 	}
-	if prev != nil && prev.RedirectURI != "" {
+	if req.RedirectURI == "" && prev != nil && prev.RedirectURI != "" {
 		redirect = prev.RedirectURI
 	}
 	creds, kind, err := f.register(ctx, req, disc.Metadata, prev, []string{redirect},
@@ -516,6 +532,10 @@ func (f *Flow) persist(ctx context.Context, req LoginRequest, disc *DiscoveryRes
 		Resource:      disc.Resource,
 		RedirectURI:   redirectURI,
 		CallbackPort:  port,
+	}
+	if prev != nil && (prev.ClientID != next.ClientID || prev.ClientSecret != next.ClientSecret ||
+		prev.Resource != next.Resource) {
+		prev = nil
 	}
 	saved, err := f.Store.SaveFromToken(ctx, req.ServerID, prev, next, tok, f.now())
 	if err != nil {

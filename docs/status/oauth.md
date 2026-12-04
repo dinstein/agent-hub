@@ -26,7 +26,7 @@ substantially relative to `2025-06-18`, and the gap table below is aligned to it
 | RFC 9207 `iss` response parameter | `validateIss`, before every code redemption | ✅ Fail closed by default: a mismatch always refuses; a MISSING `iss` refuses on the loopback path when the AS advertises support (manual paste is lenient — a hand-trimmed bare code loses the parameter). An explicit one-login `--response-issuer` pin accepts only that upstream issuer and requires `iss` even for manual paste. |
 | RFC 8628 Device Flow | `StartDevice` / `DevicePoller` | ✅ Not required by MCP; we support it anyway |
 | RFC 6750 §3 `scope` challenge | The `scope` parameter in a 401 | ✅ Priority level 1 |
-| draft-ietf-oauth-client-id-metadata-document-00 (CIMD) | `NewClientIDMetadataRegistrar` | ⚠️ Seam only, `Register` returns `ErrNotImplemented` |
+| draft-ietf-oauth-client-id-metadata-document-00 (CIMD) | `NewClientIDMetadataRegistrar` | ✅ CLI accepts a published HTTPS document via `--client-metadata-url` |
 
 ## Supported deployment shapes
 
@@ -79,22 +79,19 @@ code or client secret passes through a `DiscoveryResult`.
 
 ### Client identity
 
-In the 2025-11-25 priority order (pre-registration → CIMD → DCR → manual entry):
+The login flow prefers issuer-bound pre-registration, then Client ID Metadata Documents
+when advertised, then DCR. It reuses registrations only for the issuer that supplied them.
 
 | Shape | Supported | Mechanism |
 |---|---|---|
-| Operator pre-provisions a `client_id` (+ secret) | ⚠️ | `NewStaticRegistrar` implements it and `LoginRequest.Registrar` is the seam, but **nothing sets that field and there is no flag**. Not reachable by a user today |
-| CIMD (an https URL as the `client_id`) | ❌ | Seam exists, no implementation. Requires agenthub to first have a stable https hosting point |
-| RFC 7591 DCR | ✅ | `NewDCRRegistrar`, and — since `req.Registrar` is always nil — the only path |
-| Reuse of an already-registered `client_id` | ✅ | `State.ClientID`, avoids re-registering on every login |
+| Operator pre-provisions a client | ✅ | `auth login --client-id ... --issuer ...` with `--client-secret-env` when required |
+| Client ID Metadata Document (CIMD) | ✅ | `auth login --client-metadata-url https://example.com/client.json` uses a document the authorization server can fetch |
+| RFC 7591 DCR | ✅ | `NewDCRRegistrar`, the fallback when no usable pre-registration or CIMD is available |
+| Reuse of a registration | ✅ | Reuse the stored client identity only for the same authorization server issuer |
 
-**This is our biggest spec gap today, and it is one row wider than it looks**: 2025-11-25 demoted DCR
-from SHOULD to **MAY** ("included for backwards compatibility") and promoted CIMD to **SHOULD**. Our
-only path happens to be the one that got demoted. This table used to mark the first row ✅ and cite a
-`--client-id` flag as the way out; that flag has never existed, and `NewStaticRegistrar` has no
-caller outside its own test — so an AS that implements only the new spec and does not enable DCR
-currently has **no** route through `agenthub auth login` at all. Wiring the existing registrar to a
-flag is the small half of closing this; CIMD is the large one.
+For fixed registered callbacks, pass `--redirect-uri` with the exact URI accepted by the
+authorization server and published in the CIMD document. DCR remains a compatibility
+mechanism during its deprecation window.
 
 ### Interaction modes
 
@@ -166,9 +163,11 @@ and do **not** end up with the `[... read write]` their AS advertises.
 
 Ordered by impact. These are genuine non-conformances, not "design choices".
 
-### 1. CIMD is not implemented (spec SHOULD)
+### 1. Client metadata hosting is operator-managed
 
-See above. We first need to decide where agenthub's client metadata document is hosted.
+The CLI can use an existing CIMD document, and the authorization server resolves the configured
+HTTPS URL. The CLI's authorization flow takes that URL as its client ID. A deployment that
+wants its own document supplies the hosting and redirect allowlist.
 
 ### 2. No step-up on 403 `insufficient_scope`
 

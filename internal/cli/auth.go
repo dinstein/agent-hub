@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -193,17 +194,20 @@ func (a *App) newAuthCmd() *cobra.Command {
 
 func (a *App) newAuthLoginCmd() *cobra.Command {
 	var (
-		manual         bool
-		device         bool
-		loopback       bool
-		noBrowser      bool
-		scopes         []string
-		issuer         string
-		responseIssuer string
-		authzEndpt     string
-		redirectURI    string
-		allowLocal     bool
-		timeout        time.Duration
+		manual            bool
+		device            bool
+		loopback          bool
+		noBrowser         bool
+		scopes            []string
+		issuer            string
+		responseIssuer    string
+		clientID          string
+		clientSecretEnv   string
+		clientMetadataURL string
+		authzEndpt        string
+		redirectURI       string
+		allowLocal        bool
+		timeout           time.Duration
 	)
 	cmd := &cobra.Command{
 		Use:   "login <server>",
@@ -248,6 +252,23 @@ func (a *App) newAuthLoginCmd() *cobra.Command {
 				resourceMeta = entry.OAuth.ResourceMetadataURL
 			}
 
+			var registrar oauthflow.ClientRegistrar
+			if clientID != "" {
+				if issuer == "" {
+					return &Error{Code: CodeUsage, ExitCode: ExitUsage, Message: "--client-id requires a pinned OAuth issuer"}
+				}
+				creds := oauthflow.ClientCredentials{ClientID: clientID}
+				if clientSecretEnv != "" {
+					creds.ClientSecret = os.Getenv(clientSecretEnv)
+					if creds.ClientSecret == "" {
+						return &Error{Code: CodeUsage, ExitCode: ExitUsage, Message: "--client-secret-env names an empty or unset environment variable"}
+					}
+				}
+				registrar = oauthflow.NewStaticRegistrar(creds)
+			} else if clientSecretEnv != "" {
+				return &Error{Code: CodeUsage, ExitCode: ExitUsage, Message: "--client-secret-env requires --client-id"}
+			}
+
 			// The loopback carve-out follows the server's own provenance: a
 			// local server's authorization endpoint may legitimately be
 			// loopback too. Everything else is screened.
@@ -262,6 +283,8 @@ func (a *App) newAuthLoginCmd() *cobra.Command {
 				ServerID:              serverID,
 				Issuer:                issuer,
 				ResponseIssuer:        responseIssuer,
+				Registrar:             registrar,
+				ClientMetadataURL:     clientMetadataURL,
 				ResourceURL:           resourceURL,
 				ResourceMetadataURL:   resourceMeta,
 				Scopes:                scopes,
@@ -353,6 +376,9 @@ func (a *App) newAuthLoginCmd() *cobra.Command {
 	cmd.Flags().StringVar(&issuer, "issuer", "", "address of the login service, when agenthub cannot work it out from the server")
 	cmd.Flags().StringVar(&responseIssuer, "response-issuer", "",
 		"explicitly trust this HTTPS issuer in the authorization callback for this login only")
+	cmd.Flags().StringVar(&clientID, "client-id", "", "use a client ID pre-registered at the pinned OAuth issuer")
+	cmd.Flags().StringVar(&clientSecretEnv, "client-secret-env", "", "environment variable holding the pre-registered client secret")
+	cmd.Flags().StringVar(&clientMetadataURL, "client-metadata-url", "", "HTTPS URL of the published OAuth client metadata document")
 	cmd.Flags().StringVar(&redirectURI, "redirect-uri", "",
 		"the exact return address to use, e.g. http://localhost:8040/oauth2/callback "+
 			"(for providers that only accept an address registered with them in advance)")

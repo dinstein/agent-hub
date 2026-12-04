@@ -128,3 +128,60 @@ func completeOAuthPaste(t *testing.T, env, args []string) e2eEnvelope {
 	}
 	return last
 }
+
+func TestOAuthLoginSelectsRegistrationMechanism(t *testing.T) {
+	const metadataURL = "https://client.example.test/agenthub.json"
+	for _, tc := range []struct {
+		name, clientID                  string
+		preconfigured, cimd, disableDCR bool
+		registrations                   int
+	}{
+		{name: "pre-registration beats CIMD", clientID: "operator-client", preconfigured: true, cimd: true, disableDCR: true},
+		{name: "CIMD without DCR", clientID: metadataURL, cimd: true, disableDCR: true},
+		{name: "DCR when CIMD is unavailable", clientID: "e2e-registered-client", registrations: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := vaultEnv(t.TempDir())
+			p := newOAuthProvider(t, func(opts *fakeas.Options) {
+				opts.ClientID = tc.clientID
+				opts.CIMD = tc.cimd
+				opts.NoRegistration = tc.disableDCR
+			})
+			runAgenthubEnv(t, env, "", "server", "add", "identity", "--url", p.MCPURL(), "--local", "--json")
+			args := []string{"auth", "login", "identity", "--manual", "--allow-local", "--json",
+				"--client-metadata-url", metadataURL}
+			if tc.preconfigured {
+				args = append(args, "--client-id", tc.clientID, "--issuer", strings.TrimSuffix(p.MCPURL(), "/mcp"))
+			}
+			if got := completeOAuthPaste(t, env, args); !got.OK {
+				t.Fatalf("login: %+v", got.Error)
+			}
+			if got := p.Counts(); got.Registrations != tc.registrations || got.TokenRequests != 1 {
+				t.Fatalf("unexpected registration or grant: %+v", got)
+			}
+			runAgenthubEnv(t, env, "", "server", "test", "identity", "--tool", "echo", "--json")
+		})
+	}
+}
+
+func TestOAuthRegistrationIsBoundToItsIssuer(t *testing.T) {
+	env := vaultEnv(t.TempDir())
+	first := newOAuthProvider(t, func(opts *fakeas.Options) {
+		opts.ClientID = "first-issuer-client"
+	})
+	second := newOAuthProvider(t, func(opts *fakeas.Options) {
+		opts.ClientID = "e2e-registered-client"
+	})
+	runAgenthubEnv(t, env, "", "server", "add", "identity", "--url", first.MCPURL(), "--local", "--json")
+	args := []string{"auth", "login", "identity", "--manual", "--allow-local", "--json", "--issuer"}
+	if e := completeOAuthPaste(t, env, append(args, strings.TrimSuffix(first.MCPURL(), "/mcp"),
+		"--client-id", "first-issuer-client")); !e.OK {
+		t.Fatalf("first issuer: %+v", e.Error)
+	}
+	if e := completeOAuthPaste(t, env, append(args, strings.TrimSuffix(second.MCPURL(), "/mcp"))); !e.OK {
+		t.Fatalf("new issuer: %+v", e.Error)
+	}
+	if first.Counts().Registrations != 0 || second.Counts().Registrations != 1 {
+		t.Fatalf("the new issuer did not get its own registration: first=%+v second=%+v", first.Counts(), second.Counts())
+	}
+}

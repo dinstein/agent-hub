@@ -75,6 +75,11 @@ type Options struct {
 	// CallbackIssuer overrides the issuer in a browser callback. Nil uses
 	// this provider's own issuer and an empty string omits the parameter.
 	CallbackIssuer *string
+	// ClientID, when set, is the only client accepted in the code flow.
+	ClientID string
+	// NoRegistration omits DCR and refuses any request to /register.
+	NoRegistration bool
+	CIMD           bool
 }
 
 // Server is a running fake provider. Every field is guarded: the knobs are
@@ -209,6 +214,10 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		s.counts.Registrations++
 		s.mu.Unlock()
+		if s.opts.NoRegistration {
+			http.NotFound(w, r)
+			return
+		}
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"client_id": "e2e-registered-client", "client_id_issued_at": 1,
 		})
@@ -236,9 +245,14 @@ func (s *Server) serveMetadata(w http.ResponseWriter) {
 		"issuer":                           s.base,
 		"authorization_endpoint":           s.base + "/authorize",
 		"token_endpoint":                   s.base + "/token",
-		"registration_endpoint":            s.base + "/register",
 		"code_challenge_methods_supported": []string{"S256"},
 		"authorization_response_iss_parameter_supported": true,
+	}
+	if !s.opts.NoRegistration {
+		doc["registration_endpoint"] = s.base + "/register"
+	}
+	if s.opts.CIMD {
+		doc["client_id_metadata_document_supported"] = true
 	}
 	if !s.opts.NoDeviceEndpoint {
 		doc["device_authorization_endpoint"] = s.base + "/device"
@@ -248,6 +262,10 @@ func (s *Server) serveMetadata(w http.ResponseWriter) {
 
 func (s *Server) serveAuthorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	if s.opts.ClientID != "" && q.Get("client_id") != s.opts.ClientID {
+		http.Error(w, "unregistered client_id", http.StatusBadRequest)
+		return
+	}
 	redirect, err := url.Parse(q.Get("redirect_uri"))
 	challenge := q.Get("code_challenge")
 	if err != nil || redirect.Scheme != "http" || (redirect.Hostname() != "127.0.0.1" && redirect.Hostname() != "localhost") ||
@@ -308,6 +326,10 @@ func (s *Server) serveToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if grant == grantCode {
+		if s.opts.ClientID != "" && r.Form.Get("client_id") != s.opts.ClientID {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid_client"})
+			return
+		}
 		verifier := r.Form.Get("code_verifier")
 		digest := sha256.Sum256([]byte(verifier))
 		if r.Form.Get("code") != testCode || verifier == "" || base64.RawURLEncoding.EncodeToString(digest[:]) != challenge {

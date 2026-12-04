@@ -105,17 +105,20 @@ func TestDCRProviderRefusal(t *testing.T) {
 	}
 }
 
-// TestClientIDMetadataRegistrarIsAnExplicitSeam: the DCR successor exists
-// as a wired seam and reports ErrNotImplemented rather than silently
-// falling back to DCR — a silent fallback would hide the migration.
-func TestClientIDMetadataRegistrarIsAnExplicitSeam(t *testing.T) {
-	reg := NewClientIDMetadataRegistrar("https://agenthub.example/client.json")
-	if reg.Kind() != "client_id_metadata_document" {
-		t.Fatalf("kind = %q", reg.Kind())
+func TestClientIDMetadataRegistrar(t *testing.T) {
+	const document = "https://agenthub.example/client.json"
+	md := &AuthServerMetadata{ClientIDMetadataDocumentSupported: true}
+	creds, err := NewClientIDMetadataRegistrar(document).Register(context.Background(), md, RegistrationRequest{})
+	if err != nil || creds.ClientID != document || creds.ClientSecret != "" {
+		t.Fatalf("unexpected CIMD credentials: %+v, %v", creds, err)
 	}
-	_, err := reg.Register(context.Background(), &AuthServerMetadata{}, RegistrationRequest{})
-	if !errors.Is(err, ErrNotImplemented) {
-		t.Fatalf("err = %v, want ErrNotImplemented", err)
+	for _, raw := range []string{"http://agenthub.example/client.json", "https://agenthub.example/", "https://user@agenthub.example/client.json"} {
+		if _, err := NewClientIDMetadataRegistrar(raw).Register(context.Background(), md, RegistrationRequest{}); err == nil {
+			t.Errorf("accepted invalid document URL %q", raw)
+		}
+	}
+	if _, err := NewClientIDMetadataRegistrar(document).Register(context.Background(), &AuthServerMetadata{}, RegistrationRequest{}); err == nil {
+		t.Fatal("used a metadata document with an authorization server that does not advertise it")
 	}
 }
 

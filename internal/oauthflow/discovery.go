@@ -47,7 +47,8 @@ type AuthServerMetadata struct {
 	// SourceURL records which candidate produced this document. It is not
 	// a protocol member; it exists so diagnostics can say *which* of the
 	// candidate URLs answered.
-	SourceURL string `json:"-"`
+	SourceURL                         string `json:"-"`
+	ClientIDMetadataDocumentSupported bool   `json:"client_id_metadata_document_supported"`
 }
 
 // SupportsDeviceFlow reports whether the AS advertises RFC 8628. `auth
