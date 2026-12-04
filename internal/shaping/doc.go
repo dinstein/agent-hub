@@ -5,9 +5,9 @@
 // The shape of the feature is fixed by three design rulings:
 //
 //   - Truncation splits TEXT content blocks at a character (rune) offset.
-//     A structured block is never split: it is deferred whole. Page 1 keeps
-//     the original block structure; pages 2+ are plain text slices of the
-//     retained payload.
+//     Other content blocks can be deferred whole. Page 1 keeps the
+//     original block structure and the complete structuredContent.
+//     Pages 2+ are plain text slices of the retained content array.
 //
 //   - The recovery trailer is appended as the LAST content block and is
 //     exempt from the budget — it is never truncated and never wrapped.

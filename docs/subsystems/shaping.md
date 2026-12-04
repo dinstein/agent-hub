@@ -10,15 +10,12 @@ cost-saving mechanisms, not security boundaries, and both fail open.
 
 ## Three rulings fix the shape of the feature
 
-1. **Truncation cuts at a rune offset inside a text content block.** Structured blocks are never split
-   and are deferred whole — which means a truncated page carries no `structuredContent`, and if the tool
-   declared an `outputSchema` that page does not satisfy it. Nothing is lost, since the payload is in the
-   remainder, but it is a conformance cost with a product decision in front of both possible fixes: read
-   [mcp-2026-07-28.md](../status/mcp-2026-07-28.md) §7.14 before changing this. Page 1 preserves the original
-   block structure; page 2 onward is a plain-text slice of the retained payload.
-2. **The recovery trailer is the last content block and is exempt from the budget** — neither truncated
-   nor wrapped, because a recovery hint the agent cannot read is not a recovery hint. A page may
-   therefore exceed the budget by exactly one trailer block.
+1. **Truncation cuts at a rune offset inside a text content block.** Other content blocks may be
+   deferred whole. Page 1 retains the complete `structuredContent` field and the original structure
+   of the content blocks it delivers. Page 2 onward is a plain-text slice of the retained content.
+2. **The recovery trailer is the last content block and is exempt from the budget.** The first page
+   also retains the full structured output when it alone exceeds the target budget, so the tool's
+   declared output schema still holds.
 3. **Cursor ids are an ordinary, guessable-by-design sequence** (`rc-%06d`, process-global). Owner
    validation is the only isolation, and unknown, expired and other people's ids all return the one
    message: distinguishable answers would turn a guessable id into a probing oracle.
@@ -39,7 +36,7 @@ is not smaller — every dimension must improve: fewer bytes **and** no data wit
 
 **Pagination walking rules.** `paginate` fills the budget in order, stops at the first segment that does
 not fit, and defers everything after it; preserving order is what makes rune offsets after linearization
-meaningful. Structured segments are all-or-nothing; text segments split, but a slice smaller than 16
+meaningful. Non-text blocks are all-or-nothing. Text blocks split, but a slice smaller than 16
 bytes defers the whole block, because a two-character page plus a trailer costs more than it delivers.
 
 **The byte accounting is exact.** `escapedRuneLen` reproduces `encoding/json`'s string escaping overhead,

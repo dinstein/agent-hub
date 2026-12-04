@@ -41,17 +41,15 @@ func goldenOpts() Options {
 // contract (docs/conventions.md#engineering-conventions): the split point, the trailer wording and the
 // cursor shape are all agent-visible, so a change here is an ABI change and
 // must be made deliberately.
-const goldenPage1 = `[{"type":"text","text":"line of tool output. line of tool output. line of tool output. ` +
-	`line of tool output. line of tool output. line of tool output. line of tool output. ` +
-	`line of tool output. line of tool output. line of tool output. line of tool output"},` +
-	`{"type":"text","text":"Truncated by agenthub to fit the result budget: 229 of 962 characters delivered. ` +
-	`Use fetch_result with cursor=rc-000001 offset=229 to continue."}]`
+const goldenPage1 = `[{"type":"text","text":"line of tool output. line of tool output. line of tool output. line of tool output. ` +
+	`line of tool output. line of tool output. line of tool output. line of tool output. line of tool output. line of tool o"},` +
+	`{"type":"text","text":"Truncated by agenthub to fit the result budget: 203 of 935 characters delivered. ` +
+	`Use fetch_result with cursor=rc-000001 offset=203 to continue."}]`
 
-const goldenPage2 = `[{"type":"text","text":". line of tool output. line of tool output. line of tool output. ` +
-	`line of tool output. line of tool output. line of tool output. line of tool output. ` +
-	`line of tool output. line of tool output. line of tool output. line of tool outp"},` +
-	`{"type":"text","text":"Truncated by agenthub to fit the result budget: 458 of 962 characters delivered. ` +
-	`Use fetch_result with cursor=rc-000001 offset=458 to continue."}]`
+const goldenPage2 = `[{"type":"text","text":"utput. line of tool output. line of tool output. line of tool output. line of tool output. ` +
+	`line of tool output. line of tool output. line of tool output. line of tool output. line of tool output. line of tool output. line of tool"},` +
+	`{"type":"text","text":"Truncated by agenthub to fit the result budget: 432 of 935 characters delivered. ` +
+	`Use fetch_result with cursor=rc-000001 offset=432 to continue."}]`
 
 func TestShapeGolden(t *testing.T) {
 	out, c, ok := Shape(goldenResult(), Budget{Bytes: 256}, goldenOpts())
@@ -61,19 +59,14 @@ func TestShapeGolden(t *testing.T) {
 	if got := string(out.Content); got != goldenPage1 {
 		t.Errorf("page 1 drifted:\n got %s\nwant %s", got, goldenPage1)
 	}
-	// structuredContent sits after every content block in the linearized
-	// payload, so a truncated result never carries it: it is deferred whole.
-	// This is the behaviour docs/status/mcp-2026-07-28.md §7.14 records as a
-	// conformance cost — a page whose tool declared an outputSchema does not
-	// satisfy it — so a change here is a decision, not a fix.
-	if out.StructuredContent != nil {
-		t.Errorf("structuredContent must be deferred when the result is truncated, got %s", out.StructuredContent)
+	if got := string(out.StructuredContent); got != string(goldenResult().StructuredContent) {
+		t.Errorf("structuredContent changed during truncation: %s", got)
 	}
 	if c.ID != goldenID || c.Owner != goldenOwner {
 		t.Errorf("cursor identity = %q/%q", c.ID, c.Owner)
 	}
-	if c.NextOffset != 229 || c.Total != 962 {
-		t.Errorf("cursor offsets = next %d total %d, want 229/962", c.NextOffset, c.Total)
+	if c.NextOffset != 203 || c.Total != 935 {
+		t.Errorf("cursor offsets = next %d total %d, want 203/935", c.NextOffset, c.Total)
 	}
 	if c.CreatedAt != goldenNow || c.TTL != 30*time.Minute {
 		t.Errorf("cursor lifetime = %v +%v", c.CreatedAt, c.TTL)
@@ -81,6 +74,16 @@ func TestShapeGolden(t *testing.T) {
 }
 
 // The cursor id shape is frozen: "rc-" plus a zero-padded sequence.
+// The complete structured value may cost more than the target budget.
+func TestStructuredResultCanExceedBudget(t *testing.T) {
+	res := goldenResult()
+	res.StructuredContent = json.RawMessage(`{"report":"` + strings.Repeat("x", 1024) + `"}`)
+	out, c, truncated := Shape(res, Budget{Bytes: 256}, goldenOpts())
+	if !truncated || c.NextOffset != 0 || string(out.StructuredContent) != string(res.StructuredContent) {
+		t.Fatalf("shaping a large structured result: truncated=%v next=%d structured=%s", truncated, c.NextOffset, out.StructuredContent)
+	}
+}
+
 func TestCursorIDShape(t *testing.T) {
 	s := NewMemStore(0)
 	for i, want := range []string{"rc-000001", "rc-000002", "rc-000003"} {

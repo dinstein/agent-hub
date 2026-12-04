@@ -14,11 +14,11 @@ import (
 // Budget bounds the payload delivered to the agent for one tool result.
 // Bytes <= 0 means "unbounded": Shape and Fetch then deliver everything.
 //
-// The bound covers the encoded content array plus structuredContent. The
-// recovery trailer is deliberately NOT counted (see doc.go): a page may
-// exceed Bytes by exactly the trailer block.
+// Count the encoded content array and structuredContent. The first page
+// keeps the complete structuredContent even if it exceeds the budget.
+// The recovery trailer is exempt.
 type Budget struct {
-	// Bytes is the maximum encoded payload size in bytes.
+	// Bytes is the target encoded payload size in bytes.
 	Bytes int
 }
 
@@ -145,7 +145,8 @@ func shape(res *mcp.CallResult, budget Budget, opts Options) (*mcp.CallResult, C
 		return res, Cursor{}, false
 	}
 
-	page, cutSeg, cutRunes, keepStructured := paginate(segs, budget)
+	textBudget := Budget{Bytes: budget.Bytes - len(res.StructuredContent)}
+	page, cutSeg, cutRunes := paginate(segs, textBudget)
 	if cutSeg < 0 {
 		// Everything fit once compacted (the raw payload was whitespace).
 		return res, Cursor{}, false
@@ -162,21 +163,17 @@ func shape(res *mcp.CallResult, budget Budget, opts Options) (*mcp.CallResult, C
 		return res, Cursor{}, false
 	}
 
-	// Meta rides along. A page is still the downstream's result, and a
-	// literal that rebuilds this struct is exactly how a member with a
-	// field of its own still goes missing — on the truncation path alone,
-	// which is the hardest shape of that bug to notice.
-	out := &mcp.CallResult{Content: content, IsError: res.IsError, Meta: res.Meta}
-	if keepStructured {
-		out.StructuredContent = res.StructuredContent
-	}
+	// Keep all result fields, including the machine-readable output. Only
+	// the content array is paged, so a tool keeps its output-schema contract.
+	out := *res
+	out.Content = content
 
 	// Never-larger guarantee (same constructive property 7.2 requires of
 	// toonenc): the trailer is not free, so on a result that only just
 	// exceeds the budget the shaped page can cost MORE than the original.
 	// Delivering the original is then better on every axis — fewer bytes
 	// AND no data withheld — so shaping stands down.
-	if resultBytes(out) >= baselineBytes {
+	if resultBytes(&out) >= baselineBytes {
 		return res, Cursor{}, false
 	}
 
@@ -198,11 +195,10 @@ func shape(res *mcp.CallResult, budget Budget, opts Options) (*mcp.CallResult, C
 		TTL:        ttl,
 		full:       full,
 	}
-	return out, c, true
+	return &out, c, true
 }
 
-// segment is one linearizable unit of a result: a content block, or the
-// structuredContent payload as a final trailing unit.
+// segment is one linearizable content block.
 type segment struct {
 	// raw is the compacted encoding delivered on page 1.
 	raw json.RawMessage
@@ -210,8 +206,6 @@ type segment struct {
 	text string
 	// splittable marks a text block: only these may be cut mid-segment.
 	splittable bool
-	// structured marks the structuredContent unit (never a content block).
-	structured bool
 }
 
 // segmentize decodes a result into ordered segments. It reports false when
@@ -239,13 +233,6 @@ func segmentize(res *mcp.CallResult) ([]segment, bool) {
 			segs = append(segs, segment{raw: raw, text: string(raw)})
 		}
 	}
-	if len(res.StructuredContent) > 0 {
-		raw, err := compact(res.StructuredContent)
-		if err != nil {
-			return nil, false
-		}
-		segs = append(segs, segment{raw: raw, text: string(raw), structured: true})
-	}
 	return segs, true
 }
 
@@ -270,25 +257,13 @@ func linearize(segs []segment) (full string, starts []int, total int) {
 
 // paginate walks the segments in order filling the budget. It returns the
 // page blocks, the index of the first segment not fully delivered (-1 when
-// everything fit), how many runes of THAT segment were delivered, and
-// whether structuredContent survived.
-//
-// A structured segment is all-or-nothing; a text segment may be cut. The
-// walk stops at the first segment that does not fit, so everything after it
-// is deferred too — order is preserved, which is what makes the rune offset
-// into the linearized payload meaningful.
-func paginate(segs []segment, budget Budget) (page []json.RawMessage, cutSeg, cutRunes int, keepStructured bool) {
+// everything fit), and how many runes of that segment were delivered.
+// Only text blocks can be split. When a block is cut or deferred, the
+// remaining blocks follow it in the retained payload.
+func paginate(segs []segment, budget Budget) (page []json.RawMessage, cutSeg, cutRunes int) {
 	used := arrayOverhead
 	cutSeg = -1
 	for i, s := range segs {
-		if s.structured {
-			if used+len(s.raw) <= budget.Bytes {
-				used += len(s.raw)
-				keepStructured = true
-				continue
-			}
-			return page, i, 0, false
-		}
 		comma := 0
 		if len(page) > 0 {
 			comma = 1
@@ -303,13 +278,13 @@ func paginate(segs []segment, budget Budget) (page []json.RawMessage, cutSeg, cu
 			if avail >= minPartialBytes {
 				if nRunes, nBytes := fitRunes(s.text, avail); nRunes > 0 {
 					page = append(page, textBlock(s.text[:nBytes]))
-					return page, i, nRunes, false
+					return page, i, nRunes
 				}
 			}
 		}
-		return page, i, 0, false
+		return page, i, 0
 	}
-	return page, cutSeg, 0, keepStructured
+	return page, cutSeg, 0
 }
 
 // compact normalizes a JSON value to its whitespace-free encoding so the
