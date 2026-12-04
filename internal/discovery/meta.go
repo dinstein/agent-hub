@@ -350,7 +350,7 @@ func (s *Surface) Search(req SearchRequest, guard *SearchGuard) (*SearchResult, 
 		limit = MaxSearchLimit
 	}
 
-	cands := s.rank(q)
+	cands := s.rank(q, strings.TrimSpace(req.Query))
 	res := &SearchResult{Matched: len(cands)}
 	top, topScore, confidence := "", 0, 0
 	if len(cands) > 0 {

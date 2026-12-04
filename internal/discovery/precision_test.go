@@ -272,3 +272,41 @@ func TestFallbackOnlyWhenNothingElse(t *testing.T) {
 		t.Fatalf("hits = %v, want only page__page_screenshot", got)
 	}
 }
+
+// Two handles with the same name key: the one the query spells byte for
+// byte comes first and is the one escalated to, whatever the descriptions
+// score.
+func TestLiteralExposedNameBeatsNameKey(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		tool("fs", "read_file", "Return the contents of a path."),
+		tool("fs", "read__file", "Read the file from the fs disk."),
+	}})
+	for _, want := range []string{"fs__read_file", "fs__read__file"} {
+		res, err := s.Search(SearchRequest{Query: " " + want + " "}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := hitNames(res.Hits); len(got) != 2 || got[0] != want {
+			t.Errorf("%q: hits = %v, want %s first", want, got, want)
+		}
+		if last := searchN(t, s, want, EscalateAfter); !last.Escalation.Fire || last.Escalation.Tool != want {
+			t.Errorf("%q: escalation = %+v, want %s", want, last.Escalation, want)
+		}
+	}
+}
+
+// A term in two names never escalates, even when a description breaks the
+// tie between them: only a complete name names.
+func TestPartialNameNeverEscalates(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		tool("r", "read_report", "Retrieve the generated document."),
+		tool("r", "delete_report", "Delete the report."),
+	}})
+	last := searchN(t, s, "report", EscalateAfter)
+	if last.Escalation.Fire {
+		t.Fatalf("escalated to %s on a partial name match", last.Escalation.Tool)
+	}
+	if got := hitNames(last.Hits); len(got) != 2 || got[0] != "r__delete_report" {
+		t.Fatalf("hits = %v, want both, ranked as before", got)
+	}
+}

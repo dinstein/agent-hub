@@ -38,9 +38,10 @@ const (
 	// escalate below this line (docs/flows.md: low confidence does not escalate).
 	//
 	// The score alone cannot keep that promise: three description-only exact
-	// matches sum to 33. So the line is crossed only by a candidate with an
-	// exact token match in its tool NAME (scored.named); any other top result
-	// reaches the guard as zero (confidenceOf).
+	// matches sum to 33, and a term shared by two names lets a description
+	// break the tie. So the line is crossed only by a query that IS one tool's
+	// complete name (scored.named); any other top result reaches the guard as
+	// zero (confidenceOf).
 	ConfidenceThreshold = 30
 )
 
@@ -178,11 +179,11 @@ func (s *Surface) buildIndex() {
 
 // termMatch is what matching a list of terms against one tool found.
 type termMatch struct {
-	score   int  // the field scores summed, before coverageBonus
-	matched int  // terms that matched some field
-	counted int  // terms that count for this tool (cjk.go)
-	onName  bool // some match was in the name or the server id
-	named   bool // some ordinary term equals a token of the tool name
+	score    int  // the field scores summed, before coverageBonus
+	matched  int  // terms that matched some field
+	counted  int  // terms that count for this tool (cjk.go)
+	onName   bool // some match was in the name or the server id
+	nameTerm bool // some ordinary term equals a token of the tool name
 }
 
 // matchTerms scores each term against each field. Per term, each field
@@ -191,7 +192,7 @@ type termMatch struct {
 // description with repetitions buys nothing. Spaceless terms (cjk.go) count
 // only for a tool that has such text.
 //
-// named records only token EQUALITY on an ordinary term. A spaceless piece
+// nameTerm records only token EQUALITY on an ordinary term. A spaceless piece
 // scores exact when its bigrams are all in the name, which is a substring
 // test, not a name: 报告 is in both 读取报告 and 删除报告.
 func matchTerms(idx toolIndex, terms []string) termMatch {
@@ -211,7 +212,7 @@ func matchTerms(idx toolIndex, terms []string) termMatch {
 		m.matched++
 		m.score += part
 		m.onName = m.onName || n > 0 || sv > 0
-		m.named = m.named || (!sp && n == weightName*exactFactor)
+		m.nameTerm = m.nameTerm || (!sp && n == weightName*exactFactor)
 	}
 	return m
 }
@@ -226,40 +227,36 @@ func matchTerms(idx toolIndex, terms []string) termMatch {
 //
 // A tool that fails the floors but has a term equal to a token of its name
 // is returned as a fallback (fallback true): rank offers fallbacks only when
-// nothing cleared the floors, and never as named. "take a screenshot of the
-// page" matches one of its three content terms, screenshot, and a tool
-// called capture_screenshot is still the answer to it.
+// nothing cleared the floors. "take a screenshot of the page" matches one of
+// its three content terms, screenshot, and a tool called capture_screenshot
+// is still the answer to it.
 //
-// named reports an EXACT term match in the tool name — the evidence
-// confidenceOf starts from.
-func scoreTool(idx toolIndex, terms []string) (score int, named, fallback bool) {
+// No term match names a tool, however exact: "report" is a token of both
+// read_report and delete_report, and the descriptions would decide which
+// one the guard ordered called. Only rank's full-name tiers name.
+func scoreTool(idx toolIndex, terms []string) (score int, fallback bool) {
 	m := matchTerms(idx, terms)
 	if m.matched == 0 {
-		return 0, false, false
+		return 0, false
 	}
 	score = m.score + m.matched*coverageBonus
 	if m.matched < coverageNeeded(m.counted) || (m.matched < m.counted && !m.onName) {
-		if !m.named {
-			return 0, false, false
+		if !m.nameTerm {
+			return 0, false
 		}
-		return score, false, true
+		return score, true
 	}
-	return score, m.named, false
+	return score, false
 }
 
 // confidenceOf is the score SearchGuard judges the top result by: its own
-// score when it alone is named, zero otherwise. Ranking and the reported
-// score are untouched; only the guard's evidence is narrowed, because an
-// escalation turns a guess into an instruction.
-//
-// The top is not alone when the next candidate sits in the same tier with
-// the same score: "report" naming read_report and delete_report equally
-// would otherwise escalate to whichever sorts first by name.
+// score when it is named, zero otherwise. Ranking and the reported score are
+// untouched; only the guard's evidence is narrowed, because an escalation
+// turns a guess into an instruction. named means the query is one tool's
+// complete name and no other's (rank), so the top is the only candidate the
+// instruction could mean.
 func confidenceOf(cands []scored) int {
 	if len(cands) == 0 || !cands[0].named {
-		return 0
-	}
-	if len(cands) > 1 && cands[1].tier == cands[0].tier && cands[1].score == cands[0].score {
 		return 0
 	}
 	return cands[0].score
@@ -283,7 +280,7 @@ func fieldScore(ts tokenSet, tok string, weight int) int {
 type scored struct {
 	tool  Tool
 	score int
-	tier  int  // tierExposed … tierFallback: sorted before score
+	tier  int  // tierLiteral … tierFallback: sorted before score
 	named bool // the evidence confidenceOf accepts
 }
 
@@ -292,8 +289,13 @@ type scored struct {
 // put fs__read_file ahead of fs__read_file_metadata, which outscores it on
 // the same words plus a description, and "about" must find a tool named
 // about although every word of it is a stop word.
+//
+// The literal tier comes first because nameKey is not injective: the
+// handles fs__read_file and fs__read__file both key to "fs read file", and a
+// query spelling one of them exactly must not get the other.
 const (
-	tierExposed  = iota // the query is a tool's exposed name (nameKey)
+	tierLiteral  = iota // the query, trimmed, is a tool's exposed name, byte for byte
+	tierExposed         // the query is a tool's exposed name (nameKey)
 	tierRaw             // the query is a tool's raw name
 	tierTerms           // the query's content terms matched (scoreTool)
 	tierFallback        // only an exact name term matched; offered when nothing else is
@@ -312,8 +314,12 @@ const (
 // A full-name match is scored on every token of the query, stop words
 // included, with no floor, and is named only when it is the only match in
 // its tier: two servers sharing a raw name stay an ambiguity the agent
-// resolves, not one the tie-break resolves for it.
-func (s *Surface) rank(q Query) []scored {
+// resolves, not one the tie-break resolves for it. Only full-name matches
+// are ever named.
+//
+// literal is the query with surrounding space trimmed, compared for
+// equality and not kept: the privacy rule on Query holds (query.go).
+func (s *Surface) rank(q Query, literal string) []scored {
 	key := strings.Join(q.Tokens, " ")
 	out := make([]scored, 0, 8)
 	var weak []scored
@@ -321,10 +327,12 @@ func (s *Surface) rank(q Query) []scored {
 	for i, t := range s.tools {
 		idx := s.index[i]
 		tier := tierTerms
-		switch key {
-		case idx.exposedName:
+		switch {
+		case literal == t.Exposed:
+			tier = tierLiteral
+		case key == idx.exposedName:
 			tier = tierExposed
-		case idx.rawName:
+		case key == idx.rawName:
 			tier = tierRaw
 		}
 		if tier != tierTerms {
@@ -333,11 +341,11 @@ func (s *Surface) rank(q Query) []scored {
 			inTier[tier]++
 			continue
 		}
-		switch sc, named, fallback := scoreTool(idx, q.Terms); {
+		switch sc, fallback := scoreTool(idx, q.Terms); {
 		case fallback:
 			weak = append(weak, scored{tool: t, score: sc, tier: tierFallback})
 		case sc > 0:
-			out = append(out, scored{tool: t, score: sc, tier: tierTerms, named: named})
+			out = append(out, scored{tool: t, score: sc, tier: tierTerms})
 		}
 	}
 	if len(out) == 0 {
