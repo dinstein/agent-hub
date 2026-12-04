@@ -131,3 +131,24 @@ func TestSpacelessIndexIsBounded(t *testing.T) {
 		t.Fatalf("indexTokens gave %d entries (spaceless=%v), want exactly %d", len(got), sp, maxSpacelessGrams)
 	}
 }
+
+// The bound cuts a run's tail, never its head: lengthening only the end of
+// a description must not turn a query for its opening words into a miss.
+func TestSpacelessBoundKeepsTheHead(t *testing.T) {
+	filler := make([]rune, 0, 2*maxSpacelessGrams)
+	for i := range 2 * maxSpacelessGrams {
+		filler = append(filler, rune(0x4E00+i%2000))
+	}
+	for _, n := range []int{10, len(filler)} {
+		s := New(Options{Mode: ModeLazy, Tools: []Tool{
+			tool("shot", "capture", "截图"+string(filler[:n])),
+		}})
+		res, err := s.Search(SearchRequest{Query: "截图"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Matched != 1 {
+			t.Errorf("description of %d runes: matched %d, want the tool", n+2, res.Matched)
+		}
+	}
+}

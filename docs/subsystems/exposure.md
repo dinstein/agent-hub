@@ -181,7 +181,9 @@ weakly when at least half are, or — one rune long — when that rune is. Runes
 counts toward coverage only for a tool that has such text, so `截图 read file` is `read file` to an
 English-only tool. The grams of one field stop at `maxSpacelessGrams` (4 × `MaxDescriptionTokens`): a run
 has no spaces to bound it, and a hostile description could otherwise be one run of a hundred thousand
-runes. `FuzzSearchQuery` drives both the query and the description through this path.
+runes. The bound is applied while grams are generated, each rune followed by the bigram it starts, so it
+cuts the tail of a run: emitting every unigram first let a long run spend the budget before its first
+bigram, and lengthening only the end of a description turned a query for its opening words into a miss. `FuzzSearchQuery` drives both the query and the description through this path.
 
 **Confidence needs a tool named alone, not only a score.** Three description-only exact matches sum
 to 33, past the threshold, so the score alone could not keep the promise above. `confidenceOf` hands

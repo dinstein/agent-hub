@@ -66,17 +66,20 @@ func spacelessPieces(tok string) []string {
 	return strings.FieldsFunc(tok, func(r rune) bool { return stopRunes[r] })
 }
 
-// spacelessGrams returns the index entries of one spaceless run: every rune,
-// then every bigram, in order of appearance. Duplicates are left for the
-// token set to collapse.
-func spacelessGrams(tok string) []string {
+// spacelessGrams returns at most budget index entries of one spaceless run,
+// in source order: each rune, then the bigram it starts. Emitting in that
+// order is what makes the bound cut the TAIL of a run: all unigrams first
+// would let a long enough run spend the whole budget before its first bigram,
+// and every query of two runes or more would miss even the run's opening
+// words. Duplicates are left for the token set to collapse.
+func spacelessGrams(tok string, budget int) []string {
 	rs := []rune(tok)
-	out := make([]string, 0, 2*len(rs))
-	for _, r := range rs {
-		out = append(out, string(r))
-	}
-	for i := 0; i+1 < len(rs); i++ {
-		out = append(out, string(rs[i:i+2]))
+	out := make([]string, 0, min(2*len(rs), budget))
+	for i := 0; i < len(rs) && len(out) < budget; i++ {
+		out = append(out, string(rs[i]))
+		if i+1 < len(rs) && len(out) < budget {
+			out = append(out, string(rs[i:i+2]))
+		}
 	}
 	return out
 }
@@ -90,7 +93,8 @@ const maxSpacelessGrams = 4 * MaxDescriptionTokens
 
 // indexTokens expands a field's tokens for indexing: an ordinary token is
 // kept, a spaceless run is replaced by its grams, and the grams of all runs
-// together stop at maxSpacelessGrams. It reports whether any spaceless run
+// together stop at maxSpacelessGrams — applied while they are generated, so
+// a hostile run costs the bound and not its length. It reports whether any spaceless run
 // was seen.
 func indexTokens(tokens []string) (out []string, spaceless bool) {
 	out = make([]string, 0, len(tokens))
@@ -101,10 +105,7 @@ func indexTokens(tokens []string) (out []string, spaceless bool) {
 			continue
 		}
 		spaceless = true
-		g := spacelessGrams(t)
-		if len(g) > budget {
-			g = g[:budget]
-		}
+		g := spacelessGrams(t, budget)
 		budget -= len(g)
 		out = append(out, g...)
 	}
