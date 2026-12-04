@@ -156,6 +156,12 @@ its tool name or server id. A tool the query reaches only partly, and only throu
 something else. Without the floors any one shared word qualified, so a four-word query returned a
 quarter of the catalogue and put an unrelated tool first whenever that one word sat in its name.
 
+**When nothing clears the floors, an exact tool-name term still answers.** `take a screenshot of the
+page` has three content terms, and a tool called `capture_screenshot` matches only one of them. A tool
+that fails the floors but has a term equal to a token of its name is kept as a fallback; fallbacks are
+returned only when no other candidate exists, so they never displace one that cleared the floors, and
+they are never named, so SearchGuard cannot turn one word of three into an instruction.
+
 **Inflection is matched by `stem`, a one-suffix stripper, not a stemmer.** It removes the longest of a
 fixed list (`-ations`, `-ation`, `-ating`, `-ated`, `-ates`, `-ings`, `-ions`, `-ate`, `-ing`, `-ion`,
 `-ers`, `-es`, `-ed`, `-er`, `-s`, `-e`) that leaves at least four bytes, so `searching`/`search`,

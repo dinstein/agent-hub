@@ -240,3 +240,35 @@ func TestCJKSubstringNeverNames(t *testing.T) {
 		t.Fatalf("escalation = %+v, want the full name to escalate", last.Escalation)
 	}
 }
+
+// A sentence whose one content word is a tool's name still finds the tool
+// when nothing clears the coverage floor — and that fallback never makes the
+// guard order the call.
+func TestFallbackOnExactNameTerm(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		tool("shot", "capture_screenshot", "Capture a screenshot of the screen."),
+		tool("fs", "read_file", "Read a file."),
+	}})
+	last := searchN(t, s, "take a screenshot of the page", EscalateAfter)
+	if got := hitNames(last.Hits); len(got) != 1 || got[0] != "shot__capture_screenshot" {
+		t.Fatalf("hits = %v, want shot__capture_screenshot", got)
+	}
+	if last.Escalation.Fire {
+		t.Fatal("a fallback hit escalated")
+	}
+}
+
+// A fallback never displaces a candidate that cleared the floors.
+func TestFallbackOnlyWhenNothingElse(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		tool("shot", "capture_screenshot", "Capture a screenshot of the screen."),
+		tool("page", "page_screenshot", "Take a screenshot of a web page."),
+	}})
+	res, err := s.Search(SearchRequest{Query: "take a screenshot of the page"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := hitNames(res.Hits); len(got) != 1 || got[0] != "page__page_screenshot" {
+		t.Fatalf("hits = %v, want only page__page_screenshot", got)
+	}
+}

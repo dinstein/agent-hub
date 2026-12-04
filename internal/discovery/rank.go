@@ -218,23 +218,33 @@ func matchTerms(idx toolIndex, terms []string) termMatch {
 
 // scoreTool scores one indexed tool against the query's content terms.
 //
-// Two floors decide candidacy before any score is returned: the tool must
-// match coverageNeeded of the terms that count for it, and unless it matches
-// every one of them, at least one match must be in its name or its server id.
-// A tool the query reaches only through its description, and only in part,
-// is a tool that does something else.
+// Two floors decide candidacy: the tool must match coverageNeeded of the
+// terms that count for it, and unless it matches every one of them, at least
+// one match must be in its name or its server id. A tool the query reaches
+// only through its description, and only in part, is a tool that does
+// something else.
+//
+// A tool that fails the floors but has a term equal to a token of its name
+// is returned as a fallback (fallback true): rank offers fallbacks only when
+// nothing cleared the floors, and never as named. "take a screenshot of the
+// page" matches one of its three content terms, screenshot, and a tool
+// called capture_screenshot is still the answer to it.
 //
 // named reports an EXACT term match in the tool name — the evidence
 // confidenceOf starts from.
-func scoreTool(idx toolIndex, terms []string) (score int, named bool) {
+func scoreTool(idx toolIndex, terms []string) (score int, named, fallback bool) {
 	m := matchTerms(idx, terms)
-	if m.matched == 0 || m.matched < coverageNeeded(m.counted) {
-		return 0, false
+	if m.matched == 0 {
+		return 0, false, false
 	}
-	if m.matched < m.counted && !m.onName {
-		return 0, false
+	score = m.score + m.matched*coverageBonus
+	if m.matched < coverageNeeded(m.counted) || (m.matched < m.counted && !m.onName) {
+		if !m.named {
+			return 0, false, false
+		}
+		return score, false, true
 	}
-	return m.score + m.matched*coverageBonus, m.named
+	return score, m.named, false
 }
 
 // confidenceOf is the score SearchGuard judges the top result by: its own
@@ -273,7 +283,7 @@ func fieldScore(ts tokenSet, tok string, weight int) int {
 type scored struct {
 	tool  Tool
 	score int
-	tier  int  // tierExposed, tierRaw or tierTerms: sorted before score
+	tier  int  // tierExposed … tierFallback: sorted before score
 	named bool // the evidence confidenceOf accepts
 }
 
@@ -283,9 +293,10 @@ type scored struct {
 // the same words plus a description, and "about" must find a tool named
 // about although every word of it is a stop word.
 const (
-	tierExposed = iota // the query is a tool's exposed name (nameKey)
-	tierRaw            // the query is a tool's raw name
-	tierTerms          // the query's content terms matched (scoreTool)
+	tierExposed  = iota // the query is a tool's exposed name (nameKey)
+	tierRaw             // the query is a tool's raw name
+	tierTerms           // the query's content terms matched (scoreTool)
+	tierFallback        // only an exact name term matched; offered when nothing else is
 )
 
 // rank scores every visible tool and returns the matches in the frozen
@@ -294,6 +305,10 @@ const (
 // has no reason to believe in. Exposed names are unique, so the order is a
 // total order: the same inputs always produce byte-identical output.
 //
+// Fallbacks (scoreTool) are returned only when nothing else matched, so
+// they never displace a candidate that cleared the floors, and are never
+// named: a guard instruction must not rest on one word of three.
+//
 // A full-name match is scored on every token of the query, stop words
 // included, with no floor, and is named only when it is the only match in
 // its tier: two servers sharing a raw name stay an ambiguity the agent
@@ -301,6 +316,7 @@ const (
 func (s *Surface) rank(q Query) []scored {
 	key := strings.Join(q.Tokens, " ")
 	out := make([]scored, 0, 8)
+	var weak []scored
 	inTier := [tierTerms]int{}
 	for i, t := range s.tools {
 		idx := s.index[i]
@@ -317,12 +333,18 @@ func (s *Surface) rank(q Query) []scored {
 			inTier[tier]++
 			continue
 		}
-		if sc, named := scoreTool(idx, q.Terms); sc > 0 {
+		switch sc, named, fallback := scoreTool(idx, q.Terms); {
+		case fallback:
+			weak = append(weak, scored{tool: t, score: sc, tier: tierFallback})
+		case sc > 0:
 			out = append(out, scored{tool: t, score: sc, tier: tierTerms, named: named})
 		}
 	}
+	if len(out) == 0 {
+		out = weak
+	}
 	for i := range out {
-		if out[i].tier != tierTerms {
+		if out[i].tier < tierTerms {
 			out[i].named = inTier[out[i].tier] == 1
 		}
 	}
