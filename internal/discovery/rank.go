@@ -313,11 +313,16 @@ func scoreTool(idx toolIndex, terms []string) (score int, fallback bool) {
 // turns a guess into an instruction. named means the query is one tool's
 // complete name and no other's (rank), so the top is the only candidate the
 // instruction could mean.
+//
+// A named top is reported at no less than ConfidenceThreshold: a complete,
+// unique name is what "confident" means, and its own score can fall short
+// for no reason that bears on that — a raw name of one CJK rune scores a
+// weak 15, where the one-word ASCII name about scores 35.
 func confidenceOf(cands []scored) int {
 	if len(cands) == 0 || !cands[0].named {
 		return 0
 	}
-	return cands[0].score
+	return max(cands[0].score, ConfidenceThreshold)
 }
 
 func fieldScore(ts tokenSet, tok string, weight int) int {

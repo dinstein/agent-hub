@@ -206,7 +206,8 @@ bigram, and lengthening only the end of a description turned a query for its ope
 a name: `report` is a token of both `read_report` and `delete_report`, and their descriptions would
 decide which one the guard ordered called. `confidenceOf` hands SearchGuard the top score only when the
 query is that tool's complete name and no other's — a literal match, or the only key match, as above —
-and zero otherwise; partial name matches still rank as before. A spaceless piece never names either: all its bigrams lying in a
+and zero otherwise; partial name matches still rank as before. A named top is passed at no less than
+the threshold, since a raw name of one CJK rune scores only 15 yet is as complete a name as `about`. A spaceless piece never names either: all its bigrams lying in a
 name is a substring test, and `报告` lies in `读取报告` and `删除报告` alike. The reported score and the
 ranking are untouched; only the guard's evidence is narrowed, because an escalation turns a guess into
 an instruction. Failure direction: **fail-closed toward not escalating** — a missed escalation costs

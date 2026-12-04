@@ -353,3 +353,15 @@ func TestPluralMeetsSingularName(t *testing.T) {
 		t.Fatalf("hits = %v, want db__run_query first", got)
 	}
 }
+
+// A complete, unique name is confident whatever it scores: a one-rune CJK
+// raw name escalates like a one-word ASCII one.
+func TestOneRuneNameEscalates(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		tool("x", "搜", "x"),
+		tool("fs", "read_file", "Read a file."),
+	}})
+	if last := searchN(t, s, "搜", EscalateAfter); !last.Escalation.Fire || last.Escalation.Tool != "x__搜" {
+		t.Fatalf("escalation = %+v, want x__搜", last.Escalation)
+	}
+}
