@@ -188,7 +188,9 @@ and every two-rune window of a run; and a piece matches a field exactly when all
 weakly when at least half are, or — one rune long — when that rune is. Runes that also begin real words
 (下 in 下载, 能 in 功能) are kept off the stop list, because cutting there loses the word. A spaceless term
 counts toward coverage only for a tool that has such text, so `截图 read file` is `read file` to an
-English-only tool. The grams of one field stop at `maxSpacelessGrams` (4 × `MaxDescriptionTokens`): a run
+English-only tool. The other direction holds too: the floors also pass when either script's terms clear
+them alone, so a tool described only in Chinese is not dropped from `截图 screenshot` for missing the
+English word — a mixed query usually says one thing twice. The grams of one field stop at `maxSpacelessGrams` (4 × `MaxDescriptionTokens`): a run
 has no spaces to bound it, and a hostile description could otherwise be one run of a hundred thousand
 runes. The bound is applied while grams are generated, each rune followed by the bigram it starts, so it
 cuts the tail of a run: emitting every unigram first let a long run spend the budget before its first

@@ -208,13 +208,25 @@ func (s *Surface) buildIndex() {
 	}
 }
 
+// coverage counts how much of a set of terms one tool matched.
+type coverage struct {
+	matched int  // terms that matched some field
+	counted int  // terms that count for this tool (cjk.go)
+	onName  bool // some match was in the name or the server id
+}
+
+// clears reports the two floors (scoreTool) for these terms.
+func (c coverage) clears() bool {
+	return c.matched > 0 && c.matched >= coverageNeeded(c.counted) &&
+		(c.matched == c.counted || c.onName)
+}
+
 // termMatch is what matching a list of terms against one tool found.
 type termMatch struct {
-	score    int  // the field scores summed, before coverageBonus
-	matched  int  // terms that matched some field
-	counted  int  // terms that count for this tool (cjk.go)
-	onName   bool // some match was in the name or the server id
-	nameTerm bool // some ordinary term equals a token of the tool name
+	score    int         // the field scores summed, before coverageBonus
+	all      coverage    // every term
+	script   [2]coverage // the ordinary terms [0] and the spaceless ones [1] apart
+	nameTerm bool        // some ordinary term equals a token of the tool name
 }
 
 // matchTerms scores each term against each field. Per term, each field
@@ -233,16 +245,24 @@ func matchTerms(idx toolIndex, terms []string) termMatch {
 		if sp && !idx.spaceless {
 			continue // not counted: this tool has no such script to match
 		}
-		m.counted++
+		g := &m.script[0]
+		if sp {
+			g = &m.script[1]
+		}
+		m.all.counted++
+		g.counted++
 		n := fieldScore(idx.name, tok, weightName)
 		sv := fieldScore(idx.server, tok, weightServer)
 		part := n + sv + fieldScore(idx.desc, tok, weightDesc)
 		if part == 0 {
 			continue
 		}
-		m.matched++
+		m.all.matched++
+		g.matched++
 		m.score += part
-		m.onName = m.onName || n > 0 || sv > 0
+		onName := n > 0 || sv > 0
+		m.all.onName = m.all.onName || onName
+		g.onName = g.onName || onName
 		m.nameTerm = m.nameTerm || (!sp && n == weightName*exactFactor)
 	}
 	return m
@@ -256,6 +276,13 @@ func matchTerms(idx toolIndex, terms []string) termMatch {
 // only through its description, and only in part, is a tool that does
 // something else.
 //
+// A query mixing a spaceless script with ordinary words ("截图 screenshot")
+// usually says one thing twice, so the floors also pass when either script's
+// terms clear them alone. Without that the exemption was one-sided: a tool
+// with no CJK text skipped the Chinese term, while a tool described only in
+// Chinese still had to match the English word, and the perfect Chinese match
+// was the one dropped.
+//
 // A tool that fails the floors but has a term equal to a token of its name
 // is returned as a fallback (fallback true): rank offers fallbacks only when
 // nothing cleared the floors. "take a screenshot of the page" matches one of
@@ -267,11 +294,11 @@ func matchTerms(idx toolIndex, terms []string) termMatch {
 // one the guard ordered called. Only rank's full-name tiers name.
 func scoreTool(idx toolIndex, terms []string) (score int, fallback bool) {
 	m := matchTerms(idx, terms)
-	if m.matched == 0 {
+	if m.all.matched == 0 {
 		return 0, false
 	}
-	score = m.score + m.matched*coverageBonus
-	if m.matched < coverageNeeded(m.counted) || (m.matched < m.counted && !m.onName) {
+	score = m.score + m.all.matched*coverageBonus
+	if !m.all.clears() && !m.script[0].clears() && !m.script[1].clears() {
 		if !m.nameTerm {
 			return 0, false
 		}
@@ -369,7 +396,7 @@ func (s *Surface) rank(q Query, literal string) []scored {
 		}
 		if tier != tierTerms {
 			m := matchTerms(idx, q.Tokens)
-			out = append(out, scored{tool: t, score: m.score + m.matched*coverageBonus, tier: tier})
+			out = append(out, scored{tool: t, score: m.score + m.all.matched*coverageBonus, tier: tier})
 			inTier[tier]++
 			continue
 		}

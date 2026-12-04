@@ -152,3 +152,22 @@ func TestSpacelessBoundKeepsTheHead(t *testing.T) {
 		}
 	}
 }
+
+// A mixed query keeps the tool described only in Chinese, as it keeps the
+// one described only in English.
+func TestMixedScriptQueryKeepsEitherScript(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		tool("cap", "grab", "截取屏幕截图"),
+		tool("shot", "capture", "Capture a screenshot."),
+	}})
+	res, err := s.Search(SearchRequest{Query: "截图 screenshot"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := hitNames(res.Hits)
+	for _, want := range []string{"cap__grab", "shot__capture"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("hits = %v, missing %s", got, want)
+		}
+	}
+}
