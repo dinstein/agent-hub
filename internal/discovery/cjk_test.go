@@ -35,8 +35,11 @@ func TestSpacelessPiecesDropFillerRunes(t *testing.T) {
 	cases := map[string][]string{
 		"帮我截个图":         {"截", "图"},
 		"发送聊天消息":        {"发送聊天消息"},
-		"スクリーンショットを撮って": {"スクリーンショット", "撮って"},
-		"我的": nil,
+		"スクリーンショットを撮って": {"スクリーンショット", "撮"},
+		"ファイルを読み込む":     {"ファイル", "読", "込"},
+		"コピーする":         {"コピー"},
+		"しらべる":          {"しらべる"},
+		"我的":            nil,
 	}
 	for in, want := range cases {
 		if got := spacelessPieces(in); !slices.Equal(got, want) {
@@ -168,6 +171,27 @@ func TestMixedScriptQueryKeepsEitherScript(t *testing.T) {
 	for _, want := range []string{"cap__grab", "shot__capture"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("hits = %v, missing %s", got, want)
+		}
+	}
+}
+
+// A verb inflected differently in query and description still matches:
+// Japanese through its stem kanji, Korean through its first syllable.
+func TestInflectedCJKVerbsMatch(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		tool("shot", "capture", "スクリーンショットを撮る"),
+		tool("fs", "read", "파일을 읽습니다"),
+	}})
+	for q, want := range map[string]string{
+		"スクリーンショットを撮って": "shot__capture",
+		"파일 읽기": "fs__read",
+	} {
+		res, err := s.Search(SearchRequest{Query: q}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := hitNames(res.Hits); len(got) == 0 || got[0] != want {
+			t.Errorf("%q: hits = %v, want %s first", q, got, want)
 		}
 	}
 }

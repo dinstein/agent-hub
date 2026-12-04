@@ -183,9 +183,14 @@ match and never names a tool. Non-ASCII tokens are not stemmed.
 Hiragana, Katakana and Hangul runs used to be one token each, so `帮我截个图` was looked for whole and found
 nothing, and a Chinese description was reachable only by a query equal to one entire run between its
 punctuation. Now `tokenize` splits where such a script meets another (`截图screenshot` is two tokens); a
-query run is cut at function runes (`stopRunes`: 我, 帮, 个, を …) into pieces; the index holds every rune
+query run is cut at function runes (`stopRunes`: 我, 帮, 个, を …) into pieces, and okurigana — a
+hiragana run after kanji or katakana — is dropped, so `撮って` in a query meets `撮る` in a description
+through `撮`; the index holds every rune
 and every two-rune window of a run; and a piece matches a field exactly when all its bigrams are there,
-weakly when at least half are, or — one rune long — when that rune is. Runes that also begin real words
+weakly when at least half are, or — one rune long — when that rune is. A Hangul piece that hits no
+bigram still matches weakly on its first syllable, because Korean writes a verb's ending as further
+syllables (`읽기`, `읽습니다`); a Chinese piece gets no such fallback, since sharing a first character
+usually means a different word. Runes that also begin real words
 (下 in 下载, 能 in 功能) are kept off the stop list, because cutting there loses the word. A spaceless term
 counts toward coverage only for a tool that has such text, so `截图 read file` is `read file` to an
 English-only tool. The other direction holds too: the floors also pass when either script's terms clear
