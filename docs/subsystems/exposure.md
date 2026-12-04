@@ -141,6 +141,15 @@ them matches nothing. Verbs and qualifiers that some tool's name uses — `list`
 are deliberately not on it. Sentence-shaped queries are what agents actually write, and before the list
 `take a screenshot of the page` matched every tool whose description held `the`, `of` or `a`.
 
+**A query that is a tool's full name is a request for that tool, not a bag of words.** Before any word
+is dropped, the query's tokens are compared with each tool's exposed name and raw name, tokenised the
+same way (`nameKey`: case and separators ignored, so `fs__read_file`, `read_file` and `FS read file`
+all qualify). Matches sort ahead of every term match — exposed-name matches first, then raw-name
+matches — whatever their scores: on terms alone `fs__read_file_metadata` can outscore the
+`fs__read_file` the query spelled out, and `about` is all stop word. A full-name match is scored on every
+token with no floor, and names its tool only when it is alone in its tier; two servers sharing a raw
+name are both listed and neither is escalated to.
+
 **A candidate must clear two floors.** It matches at least two thirds of the content terms, rounded up
 (`coverageNeeded`: 1→1, 2→2, 3→2, 4→3); and unless it matches every one of them, at least one match is on
 its tool name or server id. A tool the query reaches only partly, and only through its description, does
@@ -168,12 +177,16 @@ English-only tool. The grams of one field stop at `maxSpacelessGrams` (4 × `Max
 has no spaces to bound it, and a hostile description could otherwise be one run of a hundred thousand
 runes. `FuzzSearchQuery` drives both the query and the description through this path.
 
-**Confidence needs an exact tool-name match, not only a score.** Three description-only exact matches
-sum to 33, past the threshold, so the score alone could not keep the promise above. `confidenceOf` hands
-SearchGuard the top score only when some term equalled a token of the tool's name, and zero otherwise.
-The reported score and the ranking are untouched; only the guard's evidence is narrowed, because an
-escalation turns a guess into an instruction. Failure direction: **fail-closed toward not escalating** —
-a missed escalation costs the agent one more search, a wrong one sends it to the wrong tool.
+**Confidence needs a tool named alone, not only a score.** Three description-only exact matches sum
+to 33, past the threshold, so the score alone could not keep the promise above. `confidenceOf` hands
+SearchGuard the top score only when the top is named — a full-name match alone in its tier, or a term
+equal to a token of the tool's name — and the next candidate does not tie it (same tier, same score:
+`report` naming `read_report` and `delete_report` equally is evidence for neither). A spaceless piece
+never names: all its bigrams lying in a name is a substring test, and `报告` lies in `读取报告` and
+`删除报告` alike. The reported score and the ranking are untouched; only the guard's evidence is
+narrowed, because an escalation turns a guess into an instruction. Failure direction: **fail-closed
+toward not escalating** — a missed escalation costs the agent one more search, a wrong one sends it to
+the wrong tool.
 
 **Query validation and privacy.** `MaxQueryBytes` 512, `MaxQueryWords` 64, `MaxDescriptionTokens` 256 on
 the index side, so a malicious server cannot make every search expensive with a megabyte-long

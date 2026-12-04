@@ -60,7 +60,16 @@ type toolIndex struct {
 	// field: only then do the query's spaceless terms count toward this
 	// tool's coverage (cjk.go).
 	spaceless bool
+	// exposedName and rawName are the tool's exposed and raw names as
+	// tokens, joined by one space (nameKey): what a query equal to a full
+	// name is compared with, before any word of it is dropped.
+	exposedName, rawName string
 }
+
+// nameKey is a name as the query parser sees it: tokenised, deduplicated
+// like Query.Tokens, joined by one space. Two strings with the same key
+// differ only in case and separators — "fs__read_file" and "FS read file".
+func nameKey(tokens []string) string { return strings.Join(dedupTokens(tokens), " ") }
 
 // tokenSet holds a field's tokens three ways: a set for exact lookup, a
 // sorted, deduplicated slice for prefix scanning, and the set of their stems.
@@ -156,65 +165,94 @@ func (s *Surface) buildIndex() {
 		server, ssp := indexTokens(tokenize(t.ServerID, 0))
 		desc, dsp := indexTokens(tokenize(t.Def.Description, MaxDescriptionTokens))
 		s.index[i] = toolIndex{
-			name:      newTokenSet(name),
-			server:    newTokenSet(server),
-			desc:      newTokenSet(desc),
-			spaceless: nsp || ssp || dsp,
+			name:        newTokenSet(name),
+			server:      newTokenSet(server),
+			desc:        newTokenSet(desc),
+			spaceless:   nsp || ssp || dsp,
+			exposedName: nameKey(tokenize(t.Exposed, 0)),
+			rawName:     nameKey(tokenize(t.RawTool, 0)),
 		}
 		sigs.OfNamed(t.Exposed, t.Def)
 	}
 }
 
-// scoreTool scores one indexed tool against the query's content terms.
-// Per term, each field contributes at most once (exact beats prefix within a
-// field, fields sum across each other) — occurrence counts are ignored, so
-// padding a description with repetitions buys nothing.
+// termMatch is what matching a list of terms against one tool found.
+type termMatch struct {
+	score   int  // the field scores summed, before coverageBonus
+	matched int  // terms that matched some field
+	counted int  // terms that count for this tool (cjk.go)
+	onName  bool // some match was in the name or the server id
+	named   bool // some ordinary term equals a token of the tool name
+}
+
+// matchTerms scores each term against each field. Per term, each field
+// contributes at most once (exact beats prefix within a field, fields sum
+// across each other) — occurrence counts are ignored, so padding a
+// description with repetitions buys nothing. Spaceless terms (cjk.go) count
+// only for a tool that has such text.
 //
-// Two floors decide candidacy before any score is returned: the tool must
-// match coverageNeeded of the terms that count for it, and unless it matches
-// every one of them, at least one match must be in its name or its server id.
-// A tool the query reaches only through its description, and only in part,
-// is a tool that does something else. Spaceless terms (cjk.go) count only for
-// a tool that has such text.
-//
-// named reports an EXACT term match in the tool name — the only evidence
-// confidenceOf accepts.
-func scoreTool(idx toolIndex, terms []string) (score int, named bool) {
-	matched, onName, counted := 0, false, 0
+// named records only token EQUALITY on an ordinary term. A spaceless piece
+// scores exact when its bigrams are all in the name, which is a substring
+// test, not a name: 报告 is in both 读取报告 and 删除报告.
+func matchTerms(idx toolIndex, terms []string) termMatch {
+	var m termMatch
 	for _, tok := range terms {
-		if !idx.spaceless && spacelessToken(tok) {
+		sp := spacelessToken(tok)
+		if sp && !idx.spaceless {
 			continue // not counted: this tool has no such script to match
 		}
-		counted++
+		m.counted++
 		n := fieldScore(idx.name, tok, weightName)
 		sv := fieldScore(idx.server, tok, weightServer)
 		part := n + sv + fieldScore(idx.desc, tok, weightDesc)
 		if part == 0 {
 			continue
 		}
-		matched++
-		score += part
-		onName = onName || n > 0 || sv > 0
-		named = named || n == weightName*exactFactor
+		m.matched++
+		m.score += part
+		m.onName = m.onName || n > 0 || sv > 0
+		m.named = m.named || (!sp && n == weightName*exactFactor)
 	}
-	if matched == 0 || matched < coverageNeeded(counted) {
-		return 0, false
-	}
-	if matched < counted && !onName {
-		return 0, false
-	}
-	return score + matched*coverageBonus, named
+	return m
 }
 
-// confidenceOf is the score SearchGuard judges a top result by: its own
-// score when the query named the tool exactly, zero otherwise. Ranking and
-// the reported score are untouched; only the guard's evidence is narrowed,
-// because an escalation turns a guess into an instruction.
-func confidenceOf(c scored) int {
-	if !c.named {
+// scoreTool scores one indexed tool against the query's content terms.
+//
+// Two floors decide candidacy before any score is returned: the tool must
+// match coverageNeeded of the terms that count for it, and unless it matches
+// every one of them, at least one match must be in its name or its server id.
+// A tool the query reaches only through its description, and only in part,
+// is a tool that does something else.
+//
+// named reports an EXACT term match in the tool name — the evidence
+// confidenceOf starts from.
+func scoreTool(idx toolIndex, terms []string) (score int, named bool) {
+	m := matchTerms(idx, terms)
+	if m.matched == 0 || m.matched < coverageNeeded(m.counted) {
+		return 0, false
+	}
+	if m.matched < m.counted && !m.onName {
+		return 0, false
+	}
+	return m.score + m.matched*coverageBonus, m.named
+}
+
+// confidenceOf is the score SearchGuard judges the top result by: its own
+// score when it alone is named, zero otherwise. Ranking and the reported
+// score are untouched; only the guard's evidence is narrowed, because an
+// escalation turns a guess into an instruction.
+//
+// The top is not alone when the next candidate sits in the same tier with
+// the same score: "report" naming read_report and delete_report equally
+// would otherwise escalate to whichever sorts first by name.
+func confidenceOf(cands []scored) int {
+	if len(cands) == 0 || !cands[0].named {
 		return 0
 	}
-	return c.score
+	if len(cands) > 1 && cands[1].tier == cands[0].tier && cands[1].score == cands[0].score {
+		return 0
+	}
+	return cands[0].score
 }
 
 func fieldScore(ts tokenSet, tok string, weight int) int {
@@ -235,22 +273,63 @@ func fieldScore(ts tokenSet, tok string, weight int) int {
 type scored struct {
 	tool  Tool
 	score int
-	named bool // an exact term match in the tool name (confidenceOf)
+	tier  int  // tierExposed, tierRaw or tierTerms: sorted before score
+	named bool // the evidence confidenceOf accepts
 }
 
+// Tiers order candidates before their scores do. A query equal to a full
+// name is a request for that tool, not a bag of words: "fs__read_file" must
+// put fs__read_file ahead of fs__read_file_metadata, which outscores it on
+// the same words plus a description, and "about" must find a tool named
+// about although every word of it is a stop word.
+const (
+	tierExposed = iota // the query is a tool's exposed name (nameKey)
+	tierRaw            // the query is a tool's raw name
+	tierTerms          // the query's content terms matched (scoreTool)
+)
+
 // rank scores every visible tool and returns the matches in the frozen
-// order: score DESCENDING, then exposed name ASCENDING. Zero-score tools
-// are dropped — a search must not recommend something it has no reason to
-// believe in. Exposed names are unique, so the order is a total order: the
-// same inputs always produce byte-identical output.
+// order: tier ASCENDING, score DESCENDING, then exposed name ASCENDING.
+// Zero-score tools are dropped — a search must not recommend something it
+// has no reason to believe in. Exposed names are unique, so the order is a
+// total order: the same inputs always produce byte-identical output.
+//
+// A full-name match is scored on every token of the query, stop words
+// included, with no floor, and is named only when it is the only match in
+// its tier: two servers sharing a raw name stay an ambiguity the agent
+// resolves, not one the tie-break resolves for it.
 func (s *Surface) rank(q Query) []scored {
+	key := strings.Join(q.Tokens, " ")
 	out := make([]scored, 0, 8)
+	inTier := [tierTerms]int{}
 	for i, t := range s.tools {
-		if sc, named := scoreTool(s.index[i], q.Terms); sc > 0 {
-			out = append(out, scored{tool: t, score: sc, named: named})
+		idx := s.index[i]
+		tier := tierTerms
+		switch key {
+		case idx.exposedName:
+			tier = tierExposed
+		case idx.rawName:
+			tier = tierRaw
+		}
+		if tier != tierTerms {
+			m := matchTerms(idx, q.Tokens)
+			out = append(out, scored{tool: t, score: m.score + m.matched*coverageBonus, tier: tier})
+			inTier[tier]++
+			continue
+		}
+		if sc, named := scoreTool(idx, q.Terms); sc > 0 {
+			out = append(out, scored{tool: t, score: sc, tier: tierTerms, named: named})
+		}
+	}
+	for i := range out {
+		if out[i].tier != tierTerms {
+			out[i].named = inTier[out[i].tier] == 1
 		}
 	}
 	slices.SortFunc(out, func(a, b scored) int {
+		if c := cmp.Compare(a.tier, b.tier); c != 0 {
+			return c
+		}
 		if c := cmp.Compare(b.score, a.score); c != 0 {
 			return c // descending by score
 		}

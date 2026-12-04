@@ -137,3 +137,106 @@ func TestStemMatchIsWeak(t *testing.T) {
 		t.Fatal("a stem-only name match escalated")
 	}
 }
+
+// searchN runs the same query n times through one guard and returns the last
+// result.
+func searchN(t *testing.T, s *Surface, q string, n int) *SearchResult {
+	t.Helper()
+	g := NewSearchGuard()
+	var last *SearchResult
+	for range n {
+		res, err := s.Search(SearchRequest{Query: q}, g)
+		if err != nil {
+			t.Fatalf("%q: %v", q, err)
+		}
+		last = res
+	}
+	return last
+}
+
+func tool(server, raw, desc string) Tool {
+	return Tool{Exposed: server + "__" + raw, ServerID: server, RawTool: raw, Def: defWithDesc(desc)}
+}
+
+// A query that is a tool's full name finds that tool first, although a
+// longer name sharing its words outscores it on terms, and only that tool
+// is what the guard escalates to.
+func TestFullNameComesFirst(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		// The metadata tool's description repeats the query's words, so on
+		// terms alone it outscores the tool the query names.
+		tool("fs", "read_file", "Return the contents of a path."),
+		tool("fs", "read_file_metadata", "Read the metadata of a file."),
+	}})
+	for _, q := range []string{"fs__read_file", "read_file", "FS read file"} {
+		res, err := s.Search(SearchRequest{Query: q}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := hitNames(res.Hits); len(got) != 2 || got[0] != "fs__read_file" {
+			t.Errorf("%q: hits = %v, want fs__read_file first, then the metadata tool", q, got)
+		}
+	}
+	if last := searchN(t, s, "fs__read_file", EscalateAfter); !last.Escalation.Fire ||
+		last.Escalation.Tool != "fs__read_file" {
+		t.Fatalf("escalation = %+v, want fs__read_file", last.Escalation)
+	}
+}
+
+// Stop words are dropped from terms, not from names: a tool named about is
+// found by "about".
+func TestStopWordToolNameIsFound(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		tool("info", "about", "Describe this server."),
+		tool("fs", "read_file", "Read a file."),
+	}})
+	res, err := s.Search(SearchRequest{Query: "about"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := hitNames(res.Hits); len(got) != 1 || got[0] != "info__about" {
+		t.Fatalf("hits = %v, want info__about", got)
+	}
+}
+
+// Two servers with the same raw name: both listed, neither escalated to.
+func TestSharedRawNameStaysAmbiguous(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		tool("a", "search", "Search a."),
+		tool("b", "search", "Search b."),
+	}})
+	last := searchN(t, s, "search", EscalateAfter)
+	if last.Escalation.Fire {
+		t.Fatalf("escalated to %s on a raw name two servers share", last.Escalation.Tool)
+	}
+	if got := hitNames(last.Hits); len(got) != 2 {
+		t.Fatalf("hits = %v, want both tools", got)
+	}
+}
+
+// A term naming two tools equally is no evidence for either of them.
+func TestTiedNamedTermNeverEscalates(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		tool("r", "read_report", "Open a stored item."),
+		tool("r", "delete_report", "Remove a stored item."),
+	}})
+	if last := searchN(t, s, "report", EscalateAfter); last.Escalation.Fire {
+		t.Fatalf("escalated to %s on a tie", last.Escalation.Tool)
+	}
+}
+
+// A spaceless piece found inside a tool name is a substring, not the name:
+// 报告 is in 读取报告 and 删除报告 alike. The full name still names.
+func TestCJKSubstringNeverNames(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		tool("r", "读取报告", "打开一份报告"),
+		tool("r", "删除报告", "移除一份报告"),
+	}})
+	if last := searchN(t, s, "报告", EscalateAfter); last.Escalation.Fire {
+		t.Fatalf("escalated to %s on a substring of two names", last.Escalation.Tool)
+	}
+	if last := searchN(t, s, "读取报告", EscalateAfter); !last.Escalation.Fire ||
+		last.Escalation.Tool != "r__读取报告" {
+		t.Fatalf("escalation = %+v, want the full name to escalate", last.Escalation)
+	}
+}

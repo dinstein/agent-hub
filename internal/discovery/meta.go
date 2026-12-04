@@ -354,7 +354,7 @@ func (s *Surface) Search(req SearchRequest, guard *SearchGuard) (*SearchResult, 
 	res := &SearchResult{Matched: len(cands)}
 	top, topScore, confidence := "", 0, 0
 	if len(cands) > 0 {
-		top, topScore, confidence = cands[0].tool.Exposed, cands[0].score, confidenceOf(cands[0])
+		top, topScore, confidence = cands[0].tool.Exposed, cands[0].score, confidenceOf(cands)
 	}
 	res.Escalation = guard.ObserveSearch(top, confidence)
 
