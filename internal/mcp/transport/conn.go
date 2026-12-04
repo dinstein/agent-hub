@@ -227,8 +227,11 @@ func (c *conn) Call(ctx context.Context, method string, params any) (json.RawMes
 	select {
 	case <-ctx.Done():
 		c.removePending(id)
-		// Best-effort cancellation forwarding before surfacing ctx error.
-		c.sendCancelled(id, ctx)
+		// A timed-out discovery probe may be talking to a legacy peer
+		// still waiting for initialize. Drop the pending entry locally.
+		if method != mcp.MethodDiscover {
+			c.sendCancelled(id, ctx)
+		}
 		return nil, ctx.Err()
 	case resp, ok := <-ch:
 		if !ok {

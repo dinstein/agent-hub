@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/dinstein/agent-hub/internal/mcp"
 )
@@ -109,6 +110,12 @@ type HandshakeResult struct {
 	Instructions string
 }
 
+// Leave the remainder of the connection deadline for initialize and tools/list
+// when a legacy stdio peer silently ignores server/discover.
+const stdioDiscoverTimeout = 5 * time.Second
+
+var errStdioDiscoverTimeout = errors.New("stdio server/discover timed out")
+
 // Handshake negotiates the protocol version with an already-connected
 // transport. It tries server/discover first: a 2026-07-28 server answers it
 // (the version becomes whatever mcp.NegotiateHighest picks), while a server
@@ -120,9 +127,16 @@ type HandshakeResult struct {
 // Handshake failures are ClassFatal, same as Initialize: retrying the same
 // handshake cannot succeed, so they must not trip the circuit breaker.
 func Handshake(ctx context.Context, t Transport, clientInfo mcp.Implementation) (*HandshakeResult, error) {
-	dres, err := Discover(ctx, t, clientInfo)
+	probeCtx := ctx
+	if _, stdio := t.(*conn); stdio {
+		var cancel context.CancelFunc
+		probeCtx, cancel = context.WithTimeoutCause(ctx, stdioDiscoverTimeout, errStdioDiscoverTimeout)
+		defer cancel()
+	}
+	dres, err := Discover(probeCtx, t, clientInfo)
 	if err != nil {
-		if discoverFallback(err) {
+		if discoverFallback(err) || (ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) &&
+			context.Cause(probeCtx) == errStdioDiscoverTimeout) {
 			return handshakeLegacy(ctx, t, clientInfo, mcp.ProtocolVersion)
 		}
 		return nil, err

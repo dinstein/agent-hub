@@ -136,3 +136,30 @@ func waitForLog(t *testing.T, dataDir string, budget time.Duration, want string)
 	}
 	t.Fatalf("no gateway log record contains %s within %s; last read:\n%s", want, budget, last)
 }
+
+// Some legacy servers read and silently ignore the discovery probe. The
+// connection must still have time to initialize and to run a tool.
+func TestLegacyStdioSilentDiscoverFallsBack(t *testing.T) {
+	dataDir := t.TempDir()
+	script := filepath.Join(t.TempDir(), "silent-discover.json")
+	raw := `{"rules":[{"method":"server/discover","actions":[{"kind":"hang"}]}],"tools":[{"def":{"name":"echo","inputSchema":{"type":"object"}}}]}`
+	if err := os.WriteFile(script, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runAgenthub(t, dataDir, "", "server", "add", "silent", "--cmd", fakemcpBin, "--args", script, "--json")
+	out, _ := runAgenthub(t, dataDir, "", "server", "test", "silent", "--timeout", "12s",
+		"--tool", "echo", "--args", `{"marker":"after-silent-discovery"}`, "--json")
+	var data struct {
+		Version string `json:"protocolVersion"`
+		Call    struct {
+			Text    string `json:"text"`
+			IsError bool   `json:"isError"`
+		} `json:"call"`
+	}
+	if err := json.Unmarshal(lastEnvelope(t, out).Data, &data); err != nil {
+		t.Fatal(err)
+	}
+	if data.Version != "2025-11-25" || data.Call.IsError || !strings.Contains(data.Call.Text, "after-silent-discovery") {
+		t.Fatalf("legacy fallback did not reach the echo tool: %s", out)
+	}
+}

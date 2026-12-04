@@ -183,7 +183,8 @@ The root `NOTICE` records the design references: academic honesty, not a license
 and it is the only place either direction reads what it accepts.
 
 - The **read side** probes with `server/discover` and falls back to the `initialize` handshake only on
-  proof the server answered *and is old*. An error code the specification reserves for itself is proof of
+  proof the server answered *and is old*, or when a stdio discovery probe reaches its own deadline.
+  An error code the specification reserves for itself is proof of
   the opposite: only a modern server produces one, so it propagates rather than triggering a fallback that
   would send `initialize` to a server that does not implement it.
 - The **exposure side** answers `server/discover` with that same list, and a request carrying the
