@@ -248,7 +248,18 @@ func (c *conn) handshakeStdio(ctx context.Context, clientInfo mcp.Implementation
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			dres, err := decodeDiscover(c.callResult(reply))
+			raw, err := c.callResult(reply)
+			if version := modernRetryVersion(err, mcp.Version2026); version != "" {
+				params := discoverParams(clientInfo)
+				params.Meta.ProtocolVersion = version
+				wire, prepareErr := marshalRequestParams(params, nil)
+				if prepareErr != nil {
+					return nil, prepareErr
+				}
+				raw, err = c.callWire(ctx, mcp.MethodDiscover, wire)
+				err = versionRetryError(mcp.MethodDiscover, err)
+			}
+			dres, err := decodeDiscover(raw, err)
 			v, err := discoveryVersion(c, dres, err)
 			if err != nil {
 				return nil, err
@@ -305,6 +316,9 @@ func (c *conn) handshakeStdio(ctx context.Context, clientInfo mcp.Implementation
 // would hide a real failure from the circuit breaker behind a second
 // handshake attempt (fail closed).
 func discoverFallback(err error) bool {
+	if errors.Is(err, errModernDiscoveryRetry) {
+		return false
+	}
 	var me *mcp.Error
 	if errors.As(err, &me) {
 		return !mcp.IsSpecErrorCode(me.Code)

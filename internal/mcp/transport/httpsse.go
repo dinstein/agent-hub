@@ -280,13 +280,16 @@ func (t *httpSSE) currentMeta() *mcp.RequestMeta {
 // Call implements Transport. The POST only acknowledges receipt (202); the
 // response itself arrives on the SSE stream and is matched by id.
 func (t *httpSSE) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	raw, err := marshalParams(params)
+	raw, err := marshalRequestParams(params, t.currentMeta())
 	if err != nil {
-		return nil, &Error{Class: ClassFatal, Err: err}
+		return nil, err
 	}
-	if raw, err = injectMeta(raw, t.currentMeta()); err != nil {
-		return nil, &Error{Class: ClassFatal, Err: err}
-	}
+	return callWithVersionRetry(ctx, method, raw, func(params json.RawMessage) (json.RawMessage, error) {
+		return t.callWire(ctx, method, params)
+	})
+}
+
+func (t *httpSSE) callWire(ctx context.Context, method string, raw json.RawMessage) (json.RawMessage, error) {
 	if fe := t.failedErr(); fe != nil {
 		return nil, presend(fe)
 	}

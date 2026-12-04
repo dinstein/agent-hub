@@ -182,8 +182,9 @@ type Error struct {
 	// HeaderMismatch, UnsupportedProtocolVersion and
 	// MissingRequiredClientCapability all use it — so the code is what tells
 	// a caller whether the peer answered as a modern MCP server at all.
-	RPCCode int
-	Err     error
+	RPCCode  int
+	Err      error
+	rpcError *mcp.Error // parsed error on a modern HTTP 400
 }
 
 // StatusOf returns the HTTP status behind err, or 0 if it did not come from

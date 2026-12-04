@@ -323,7 +323,11 @@ func requestWhere(req *http.Request) string {
 func httpError(resp *http.Response) *Error {
 	body := drainBody(resp)
 	snippet := bodySnippet(body)
-	rpcCode := rpcErrorCode(body)
+	rpc := rpcErrorFromBody(body)
+	var rpcCode int
+	if rpc != nil {
+		rpcCode = rpc.Code
+	}
 	where := requestWhere(resp.Request)
 	// Every branch carries StatusCode: callers classify by status (see
 	// StatusOf / IsAuthStatus) rather than by grepping the message, which
@@ -354,7 +358,7 @@ func httpError(resp *http.Response) *Error {
 		return &Error{Class: ClassUnavailable, StatusCode: resp.StatusCode, RPCCode: rpcCode,
 			Err: fmt.Errorf("%s: http %d%s", where, resp.StatusCode, snippet)}
 	default:
-		return &Error{Class: ClassFatal, StatusCode: resp.StatusCode, RPCCode: rpcCode,
+		return &Error{Class: ClassFatal, StatusCode: resp.StatusCode, RPCCode: rpcCode, rpcError: rpc,
 			Err: fmt.Errorf("%s: http %d%s", where, resp.StatusCode, snippet)}
 	}
 }
@@ -395,28 +399,16 @@ func drainBody(resp *http.Response) []byte {
 	return data
 }
 
-// rpcErrorCode returns the JSON-RPC error code a rejected body carries, or 0
-// when the body is not a JSON-RPC error response.
-//
-// MCP 2026-07-28 makes the body load-bearing on a 400: the same status
-// carries HeaderMismatch, UnsupportedProtocolVersion and
-// MissingRequiredClientCapability, and a client is told to read the code
-// before deciding the peer is a legacy server. The status alone cannot tell
-// those apart from a proxy's opaque rejection, so the code travels on Error
-// beside StatusCode. A body truncated at maxErrBodySnippet simply fails to
-// parse and yields 0 — the same answer as no JSON-RPC error at all, which
-// leaves every caller on its status-only path (fail closed).
-func rpcErrorCode(body []byte) int {
-	if len(body) == 0 {
-		return 0
-	}
+// rpcErrorFromBody recovers a modern rejection from the bounded error
+// body. Malformed or truncated bodies give no version or era evidence.
+func rpcErrorFromBody(body []byte) *mcp.Error {
 	var probe struct {
 		Error *mcp.Error `json:"error"`
 	}
-	if err := json.Unmarshal(body, &probe); err != nil || probe.Error == nil {
-		return 0
+	if json.Unmarshal(body, &probe) != nil {
+		return nil
 	}
-	return probe.Error.Code
+	return probe.Error
 }
 
 // bodySnippet renders a rejected body as one printable line for an error

@@ -106,14 +106,12 @@ rejects the legacy request. A successful legacy reply can complete the handshake
 peer, and only the selected legacy handshake sends `notifications/initialized`. Caller cancellation
 and transport failure still propagate.
 
-**An answered error is not by itself proof of an old server.** The codes 2026-07-28 reserves
-(`mcp.IsSpecErrorCode`, −32020 to −32099) are answers only a modern server knows how to give, so
-`discoverFallback` returns false for them and the caller sees the server's own error, which normally
-says exactly what to correct. Falling back instead sends `initialize` — the one method a 2026-only
-server does not implement — and turns a correctable request into a dead connection. Over HTTP the code
-comes out of the body, since one 400 carries both a legacy server's opaque rejection and a modern
-server's `HeaderMismatch`. The grandfathered −32000 to −32019 band still falls back: an SDK's private
-code says nothing about the generation.
+**Modern errors keep the modern binding.** For `-32022`, the client reads the rejected
+revision and advertised alternatives from the JSON-RPC error, including in an HTTP 400 body.
+When a supported modern version is advertised for that request, retry once with a new
+request ID and keep the request's other data. Without a mutually supported modern version,
+surface the original rejection. A failed modern discovery retry is never used as evidence
+to run a legacy handshake. The other reserved modern errors propagate directly.
 
 **A 404 is two different answers, and the body decides which.** 2026-07-28 makes it the required status
 for an unimplemented method, so it stopped meaning "your session is gone". A JSON-RPC code in the body

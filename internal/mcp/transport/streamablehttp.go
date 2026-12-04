@@ -162,13 +162,16 @@ func CallHTTPTool(ctx context.Context, tr Transport, params, schema json.RawMess
 }
 
 func (t *streamableHTTP) call(ctx context.Context, method string, params any, headers map[string]string) (json.RawMessage, error) {
-	raw, err := marshalParams(params)
+	raw, err := marshalRequestParams(params, t.currentMeta())
 	if err != nil {
-		return nil, &Error{Class: ClassFatal, Err: err}
+		return nil, err
 	}
-	if raw, err = injectMeta(raw, t.currentMeta()); err != nil {
-		return nil, &Error{Class: ClassFatal, Err: err}
-	}
+	return callWithVersionRetry(ctx, method, raw, func(params json.RawMessage) (json.RawMessage, error) {
+		return t.callWire(ctx, method, params, headers)
+	})
+}
+
+func (t *streamableHTTP) callWire(ctx context.Context, method string, raw json.RawMessage, headers map[string]string) (json.RawMessage, error) {
 	if err := t.stateErr(); err != nil {
 		return nil, err
 	}

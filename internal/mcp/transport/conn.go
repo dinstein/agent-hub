@@ -218,7 +218,17 @@ func (c *conn) currentMeta() *mcp.RequestMeta {
 
 // Call implements Transport.
 func (c *conn) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	id, ch, err := c.sendRequest(method, params)
+	raw, err := marshalRequestParams(params, c.currentMeta())
+	if err != nil {
+		return nil, err
+	}
+	return callWithVersionRetry(ctx, method, raw, func(params json.RawMessage) (json.RawMessage, error) {
+		return c.callWire(ctx, method, params)
+	})
+}
+
+func (c *conn) callWire(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
+	id, ch, err := c.sendWireRequest(method, params)
 	if err != nil {
 		return nil, err
 	}
@@ -240,13 +250,14 @@ func (c *conn) Call(ctx context.Context, method string, params any) (json.RawMes
 // sendRequest registers a response slot before writing the request. Handshake
 // can keep two outstanding request IDs without introducing another read loop.
 func (c *conn) sendRequest(method string, params any) (mcp.ID, <-chan *mcp.Response, error) {
-	raw, err := marshalParams(params)
+	raw, err := marshalRequestParams(params, c.currentMeta())
 	if err != nil {
-		return mcp.ID{}, nil, &Error{Class: ClassFatal, Err: err}
+		return mcp.ID{}, nil, err
 	}
-	if raw, err = injectMeta(raw, c.currentMeta()); err != nil {
-		return mcp.ID{}, nil, &Error{Class: ClassFatal, Err: err}
-	}
+	return c.sendWireRequest(method, raw)
+}
+
+func (c *conn) sendWireRequest(method string, raw json.RawMessage) (mcp.ID, <-chan *mcp.Response, error) {
 	id := mcp.NewIntID(c.nextID.Add(1))
 	ch := make(chan *mcp.Response, 1)
 

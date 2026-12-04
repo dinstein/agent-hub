@@ -223,3 +223,25 @@ func TestModernStdioDownstreamRefreshesFromSubscription(t *testing.T) {
 	}
 	c.close()
 }
+func TestModernStdioRetriesAdvertisedVersionWithoutInitialize(t *testing.T) {
+	dataDir := t.TempDir()
+	script := filepath.Join(t.TempDir(), "version-retry.json")
+	raw := `{
+		"supportedVersions":["2026-07-28"],
+		"rules":[
+			{"method":"server/discover","call":1,"actions":[{"kind":"error","error":{"code":-32022,"message":"use an advertised version","data":{"requested":"2026-07-28","supported":["2026-07-28","2025-11-25"]}}}]},
+			{"method":"initialize","actions":[{"kind":"crash"}]},
+			{"method":"tools/call","call":1,"actions":[{"kind":"error","error":{"code":-32022,"message":"use an advertised version","data":{"requested":"2026-07-28","supported":["2026-07-28"]}}}]}
+		],
+		"tools":[{"def":{"name":"echo","inputSchema":{"type":"object"}}}]
+	}`
+	if err := os.WriteFile(script, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runAgenthub(t, dataDir, "", "server", "add", "versioned", "--cmd", fakemcpBin, "--args", script, "--json")
+	out, _ := runAgenthub(t, dataDir, "", "server", "test", "versioned", "--tool", "echo",
+		"--args", `{"marker":"retried-modern-call"}`, "--json")
+	if !strings.Contains(out, "retried-modern-call") || !strings.Contains(out, `"protocolVersion":"2026-07-28"`) {
+		t.Fatalf("modern version retry did not reach the tool: %s", out)
+	}
+}
