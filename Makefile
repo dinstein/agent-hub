@@ -123,6 +123,9 @@ E2E_XDG ?= /tmp/fake-xdg-e2e
 #   FuzzDecodeHeaderValue the Mcp-Name base64 sentinel a caller's header
 #                         carries, decoded before validation compares it to
 #                         the body
+#   FuzzToolArgumentHeaders
+#                         a downstream's x-mcp-header schema annotations and
+#                         the call arguments they lift into request headers
 #   FuzzSearchQuery       an agent's search query and a downstream's tool
 #                         description, through the tokenizer, the CJK pass
 #                         and the bounded index
