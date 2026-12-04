@@ -120,6 +120,13 @@ const minStemLen = 4
 // with a coverage floor in force, "searching the web" finding nothing because
 // searching is not a prefix of search was the cost of having no stems at all.
 //
+// Three spelling rules keep common plurals and participles from missing
+// their base form: -ies becomes -y (queries, query); a bare -s is not taken
+// from -ss or -us (process, status stay whole, so processes and statuses
+// meet them through -es); and a doubled final consonant left by -ing, -ed or
+// -er is undoubled (running, run; stopped, stop) unless it is l, s or z,
+// which English doubles in the base itself (calling, call; passing, pass).
+//
 // It is a stripper, not a stemmer, and errs toward merging: state and station
 // both reduce to "stat". That is why a stem match scores as a prefix match
 // (weak) and never counts as naming a tool (confidenceOf). Non-ASCII tokens
@@ -130,12 +137,36 @@ func stem(tok string) string {
 			return tok
 		}
 	}
+	if strings.HasSuffix(tok, "ies") && len(tok)-3 >= minStemLen-1 {
+		return tok[:len(tok)-3] + "y"
+	}
 	for _, suf := range stemSuffixes {
-		if strings.HasSuffix(tok, suf) && len(tok)-len(suf) >= minStemLen {
-			return tok[:len(tok)-len(suf)]
+		if !strings.HasSuffix(tok, suf) || len(tok)-len(suf) < minStemLen {
+			continue
 		}
+		base := tok[:len(tok)-len(suf)]
+		if suf == "s" && (strings.HasSuffix(base, "s") || strings.HasSuffix(base, "u")) {
+			return tok
+		}
+		if suf == "ing" || suf == "ed" || suf == "er" {
+			base = undouble(base)
+		}
+		return base
 	}
 	return tok
+}
+
+// undouble drops the second of a doubled final consonant (runn → run),
+// except l, s and z, which the base form itself doubles.
+func undouble(base string) string {
+	n := len(base)
+	if n < 2 || base[n-1] != base[n-2] {
+		return base
+	}
+	if strings.IndexByte("aeiouylsz", base[n-1]) >= 0 {
+		return base
+	}
+	return base[:n-1]
 }
 
 // hasPrefix reports whether any indexed token starts with tok. Binary

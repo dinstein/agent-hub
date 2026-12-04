@@ -170,7 +170,11 @@ they are never named, so SearchGuard cannot turn one word of three into an instr
 **Inflection is matched by `stem`, a one-suffix stripper, not a stemmer.** It removes the longest of a
 fixed list (`-ations`, `-ation`, `-ating`, `-ated`, `-ates`, `-ings`, `-ions`, `-ate`, `-ing`, `-ion`,
 `-ers`, `-es`, `-ed`, `-er`, `-s`, `-e`) that leaves at least four bytes, so `searching`/`search`,
-`generation`/`generate` and `files`/`file` meet. Prefix matching alone covered only the query being the
+`generation`/`generate` and `files`/`file` meet. Three spelling rules cover the plurals and
+participles that suffix removal alone misses: `-ies` becomes `-y` (`queries`/`query`), a bare `-s` is
+not taken from `-ss` or `-us` (`process` and `status` stay whole and meet `processes`, `statuses`
+through `-es`), and a consonant doubled before `-ing`, `-ed` or `-er` is undoubled (`running`/`run`)
+unless it is `l`, `s` or `z`, which the base doubles itself (`calling`/`call`). Prefix matching alone covered only the query being the
 shorter word, and with a coverage floor in force `searching the web` found nothing. The stripper errs
 toward merging (`state` and `station` both reduce to `stat`), which is why a stem match scores as a prefix
 match and never names a tool. Non-ASCII tokens are not stemmed.

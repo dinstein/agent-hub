@@ -104,6 +104,10 @@ func TestStem(t *testing.T) {
 		{"searching", "search"}, {"generation", "generate"}, {"generating", "generated"},
 		{"creates", "creation"}, {"files", "file"}, {"issues", "issue"}, {"reading", "read"},
 		{"messages", "message"}, {"updates", "update"}, {"users", "user"}, {"commits", "commit"},
+		{"queries", "query"}, {"directories", "directory"}, {"entries", "entry"},
+		{"processes", "process"}, {"addresses", "address"}, {"statuses", "status"},
+		{"running", "run"}, {"getting", "get"}, {"stopped", "stop"},
+		{"calling", "call"}, {"passing", "pass"},
 	}
 	for _, p := range same {
 		if stem(p[0]) != stem(p[1]) {
@@ -111,7 +115,7 @@ func TestStem(t *testing.T) {
 		}
 	}
 	// Short words stay whole, and non-ASCII is never cut.
-	for _, w := range []string{"uses", "list", "read", "git", "截图", "données"} {
+	for _, w := range []string{"uses", "list", "read", "git", "process", "status", "address", "截图", "données"} {
 		if stem(w) != w {
 			t.Errorf("stem(%q) = %q, want it whole", w, stem(w))
 		}
@@ -331,5 +335,21 @@ func TestNameKeyAcrossTiersStaysAmbiguous(t *testing.T) {
 	if last := searchN(t, s, "read__file", EscalateAfter); !last.Escalation.Fire ||
 		last.Escalation.Tool != "read__file" {
 		t.Fatalf("escalation = %+v, want the literal handle read__file", last.Escalation)
+	}
+}
+
+// A plural the floor used to drop: "run queries" must reach run_query, not
+// only the tool whose description happens to hold the plural.
+func TestPluralMeetsSingularName(t *testing.T) {
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{
+		tool("db", "run_query", "Run a SQL query."),
+		tool("jobs", "run_job", "Run a job; queries are queued."),
+	}})
+	res, err := s.Search(SearchRequest{Query: "run queries"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := hitNames(res.Hits); len(got) != 2 || got[0] != "db__run_query" {
+		t.Fatalf("hits = %v, want db__run_query first", got)
 	}
 }
