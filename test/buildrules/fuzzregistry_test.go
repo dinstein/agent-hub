@@ -13,7 +13,7 @@ import (
 //
 // The Makefile carries FUZZ_TARGETS, a hand-written list of
 // <package>:<FuzzName> pairs, because the target name alone is not enough to
-// run one — `go test -fuzz` needs to be pointed at a package, and the eight
+// run one — `go test -fuzz` needs to be pointed at a package, and the
 // targets do not all live in the same one. Nothing keeps that list in step
 // with the tree.
 //
