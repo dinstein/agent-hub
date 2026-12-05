@@ -1,9 +1,5 @@
 # Protocol and transports
 
-> **Answers** how a frame is parsed and written, how a downstream description becomes a live connection, and how every failure is classified.
-> **Not here** what the hub does with a connection → [downstream.md](downstream.md); one revision's conformance → [../mcp-2026-07-28.md](../status/mcp-2026-07-28.md).
-> **Kept true by** its fuzz targets (`FuzzParseMessage`, `FuzzSSEScanner`, `FuzzEncodeJSON`, `FuzzDecodeHeaderValue`, `FuzzToolArgumentHeaders`) and the transport golden files.
-
 `internal/mcp` is the only place in the repo that touches protocol implementation: wire format,
 framing, domain types, version negotiation, all in-house and standard-library-only.
 `internal/mcp/transport` turns a server description into a connection and classifies what goes wrong.

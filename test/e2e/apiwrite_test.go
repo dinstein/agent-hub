@@ -27,7 +27,7 @@ import (
 //
 // test/e2e is where that meets, and it may import `api` for the same reason
 // the GUI may: `api` is the published surface and imports nothing under
-// internal/ (AGENTS.md hard constraint 1). The client here is the one a
+// internal/. The client here is the one a
 // third-party embedder would get.
 
 // startDaemonForAPI starts a headless daemon on the sandbox socket and

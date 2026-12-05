@@ -14,7 +14,7 @@ import (
 // This is the ONLY place a client's surface is decided, and it decides it
 // before the call. There was once a POST /v1/sessions/{id}/scope beside it,
 // narrowing one live session's volatile overlay; it went with the rest of the
-// runtime governance surface (AGENTS.md), so the persisted binding written
+// runtime governance surface, so the persisted binding written
 // here is the whole answer. The operator is allowed to loosen it — the
 // control plane is the only place that can.
 

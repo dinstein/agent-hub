@@ -14,7 +14,7 @@ import (
 // GET /v1/events/log — the control-plane event log, for the GUI.
 //
 // This route exists because cmd/agenthub-gui MAY NOT import internal/*
-// (AGENTS.md hard constraint 1, proven by internal/depguardtest). The CLI
+// (proven by internal/depguardtest). The CLI
 // reads internal/eventlog directly and works offline; the GUI reads it here
 // and therefore needs a daemon, which is the same trade every other page in
 // that application already makes.

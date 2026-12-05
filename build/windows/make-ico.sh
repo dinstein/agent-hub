@@ -14,7 +14,7 @@
 #
 # The rasterizer is qlmanage — already on every Mac, no Homebrew dependency for
 # something that runs once per icon change — and the .ico is assembled by the
-# wails3 CLI, which is already required for GUI builds (AGENTS.md, Toolchain).
+# wails3 CLI, which is already required for GUI builds.
 # Both of those make this script macOS-only, which is acceptable for a
 # regeneration step and NOT acceptable for the build: the packaging Taskfile
 # runs anywhere.

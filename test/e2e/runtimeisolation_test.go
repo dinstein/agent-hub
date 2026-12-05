@@ -11,8 +11,7 @@ import (
 
 // "Isolation a config claims must be delivered or refused: for fields like
 // `runtime: docker`, fail closed rather than silently degrade to host
-// execution" is one of AGENTS.md's named traps, and the DELIVERY half is the
-// only half that had a test. TestDockerRuntimeDownstream proves a container
+// execution" is covered by the refusal case below. TestDockerRuntimeDownstream proves a container
 // runs — and it skips itself on any machine without a working Docker daemon,
 // so on most runs nothing about this rule was checked at all.
 //

@@ -1,9 +1,5 @@
 # The GUI
 
-> **Answers** why the desktop application is shaped the way it is, on both sides of the bridge, and which of its rules must not be casually changed.
-> **Not here** the endpoints it calls → [controlplane.md](controlplane.md); the tech-stack ruling → [decisions/](../decisions) item 3.
-> **Kept true by** the separate `gui` CI job on macOS, `internal/depguardtest`, and the healthgen golden test.
-
 ## The Go side
 
 **Compile-time constraint: nothing under `cmd/agenthub-gui` imports the top-level `internal/*`**, and it

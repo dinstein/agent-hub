@@ -104,8 +104,7 @@ func TestAuthClientFollowsSameOriginRedirect(t *testing.T) {
 //
 // CheckRedirect above stops the redirect being followed at all; this one
 // stops the credential being attached even if a request for another origin
-// somehow reaches the round tripper. Two gates, deliberately — per AGENTS.md
-// a fail-closed path is never collapsed into the one above it.
+// somehow reaches the round tripper.
 func TestAttachBearerRefusesForeignOrigin(t *testing.T) {
 	endpoint, err := url.Parse("https://vendor.example/mcp")
 	if err != nil {

@@ -2,9 +2,8 @@
 #
 # WHY TWO BUILD SYSTEMS. `make ci` must remain a pure check that a Linux runner
 # can run with nothing but Go, and `make bin` must keep working if this file is
-# deleted — "the GUI is optional" is a compile-time constraint (AGENTS.md), not
-# a preference. Packaging a .app, merging a universal binary and building a DMG
-# are none of the Makefile's business, and wails3 already knows how to do them.
+# deleted. Wails handles GUI packaging, including the .app, universal binary,
+# and DMG, outside the default build.
 #
 # The split is therefore: Makefile owns the CLI and the checks, Taskfile owns
 # GUI packaging and calls `make bin` when it needs the CLI to put inside the

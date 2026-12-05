@@ -1,9 +1,5 @@
 # Scope resolution, sessions, the event bus
 
-> **Answers** how the layers are folded into one `EffectiveScope`, what a session is, and how the daemon notifies itself.
-> **Not here** what the layers mean → [../model.md](../model.md); where the layers are stored → [registry.md](registry.md).
-> **Kept true by** `internal/scope`'s golden hash test, `TestDiscoveryForMatchesTheResolvedSession`, and `internal/event`'s hand-driven timer tests.
-
 `internal/scope` folds the persisted layers into one content-addressed value. `internal/session` owns
 session identity and liveness and nothing else — a session has no scope of its own, so there is nothing
 about it to mutate. `internal/event` is the daemon's in-process notification bus, and is not

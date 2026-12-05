@@ -1,9 +1,5 @@
 # Naming and exposure
 
-> **Answers** where an exposed name comes from, which names a session is shown, and what an incoming name means.
-> **Not here** whether a name may be called → [execution.md](execution.md); what the modes mean to a user → [../model.md](../model.md).
-> **Kept true by** `FuzzSearchQuery` and golden tests on name generation, the discovery surfaces and every user-visible string.
-
 `internal/router` aggregates several servers into one namespaced catalogue and owns the only legal
 reverse lookup. `internal/discovery` decides which names a session is shown across the three modes.
 `internal/discovery/toolsig` renders a schema into one line. None of them executes anything.

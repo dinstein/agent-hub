@@ -11,8 +11,7 @@ import (
 // The tool selector exists at two altitudes — `server tool allow` decides what
 // the machine offers at all, `profile tool allow` decides what one profile
 // passes on — and the rule joining them is that they INTERSECT and neither can
-// widen the other (AGENTS.md, "a tool selector is an allow list, never a deny
-// list"; internal/cli/toolallow.go's header says the same from the other end).
+// widen the other.
 //
 // Until this file the suite covered the profile layer alone
 // (profilehotreload_test.go), which is the half that cannot fail dangerously:
@@ -65,7 +64,7 @@ func waitAlphaTools(t *testing.T, c *gatewayClient, budget time.Duration, want .
 //	                        that never had the tool.
 //	server {}           × profile {read,purge} → nothing
 //	                        [] is not nil: "offer none" must not read as "no
-//	                        rule", the failure AGENTS.md pins on omitzero.
+//	                        rule".
 func TestServerAndProfileToolSelectorsIntersect(t *testing.T) {
 	dataDir := t.TempDir()
 

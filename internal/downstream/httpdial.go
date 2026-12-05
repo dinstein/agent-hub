@@ -243,8 +243,7 @@ func isLiteralLoopbackHost(host string) bool {
 // transport.sameOrigin is the same predicate. It is duplicated rather than
 // shared because internal/mcp is standard-library only (docs/conventions.md#package-layout
 // rule 2) and this package must not reach into it for an unexported helper
-// — and because the two are independent gates, which AGENTS.md says are
-// never collapsed into one.
+// because the two are independent checks.
 func sameOrigin(base, u *url.URL) bool {
 	if base == nil || u == nil || base.Host == "" || u.Host == "" {
 		return false

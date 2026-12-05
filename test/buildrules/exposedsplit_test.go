@@ -8,8 +8,7 @@ import (
 	"testing"
 )
 
-// TestNothingSplitsAnExposedNameOnTheSeparator enforces one of AGENTS.md's
-// "easiest things to get wrong": `RouteOf` is the only legitimate provenance
+// TestNothingSplitsAnExposedNameOnTheSeparator keeps `RouteOf` as the source of provenance
 // for an exposed name, and splitting on `__` is forbidden.
 //
 // The reason is in internal/router's package comment. An exposed name is
@@ -18,11 +17,6 @@ import (
 // error, it is a different server's tool. Provenance decides which route the
 // scope gate is asked about, so getting it wrong is a routing question with a
 // security answer.
-//
-// Until now the rule lived in prose: AGENTS.md, router's package comment, and
-// three call sites that say they are obeying it. That is the shape this
-// project keeps finding on the wrong side of — a rule everyone repeats and
-// nothing refuses.
 //
 // Membership is not parsing. `strings.Contains(name, "__")` answers "is this a
 // router-built name at all", which is what discovery.IsBareName is for, and it

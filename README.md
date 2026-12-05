@@ -195,9 +195,8 @@ make ci      # build + test + lint
 make gui     # the GUI, built separately — it is excluded from the default build
 ```
 
-The contributor rules — the worktree branch flow, the commit convention, and the four
-dependency-direction constraints CI enforces — live in [AGENTS.md](AGENTS.md), with the decision
-records behind them in [docs/conventions.md](docs/conventions.md).
+See [AGENTS.md](AGENTS.md) for collaboration, the [commit template](.gitmessage) for commit messages,
+and [docs/conventions.md](docs/conventions.md) for compatibility commitments.
 
 ## License
 

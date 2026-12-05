@@ -1,9 +1,5 @@
 # The skill library
 
-> **Answers** how a skill is stored, how a copy is written into a client's directory, and what agenthub refuses to do to bytes it did not write.
-> **Not here** the commands → [../guide.md](../guide.md); what a client may call → [../model.md](../model.md).
-> **Kept true by** `internal/skills`' golden renderers and its cross-process lock tests.
-
 `internal/skills` holds an agenthub-owned, content-addressed library, the materialized copies inside AI
 client directories, the receipts for those copies, and a protocol face serving the library upstream as
 read-only MCP tools.

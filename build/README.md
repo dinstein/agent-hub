@@ -29,9 +29,7 @@ A platform Taskfile earns its include in the root `Taskfile.yml` when it:
    the repo root) and cleans up any intermediate staging directories.
 3. Stamps `{{.VERSION}}` into the binary and bundle metadata.
 
-Nothing in the Makefile may depend on any file in this directory — "the GUI is
-optional by construction" (AGENTS.md) means `make ci` must pass if `Taskfile.yml`
-is deleted.
+The default CLI build and `make ci` work without GUI packaging.
 
 ## Subdirectories
 

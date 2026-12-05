@@ -1,9 +1,5 @@
 # OAuth conformance, and which providers work
 
-> **Answers** which specs this client was written against, which real deployment shapes work, and what is missing.
-> **Not here** how the client is built → [../subsystems/oauth.md](../subsystems/oauth.md).
-> **Kept true by** nothing automatic — this is a snapshot, re-read it when a provider misbehaves.
-
 Every row below is a provider behaviour that exists in the wild, not a hypothetical permutation. When a
 downstream OAuth server will not connect, read this file first.
 
@@ -437,9 +433,8 @@ answers `initialize`, `tools/list` *and* `tools/call` with `200` for an expired 
 `isError: true` and the text `Invalid token` inside an ordinary tool result; it answers `401` only
 when the `Authorization` header is missing entirely. Against such a server the passive path can never
 fire, and before the proactive one existed the credential stayed dead until the client was restarted
-— while `agenthub auth refresh` on the same vault succeeded. Detecting it by reading the downstream's
-*answer* is not an option and never was: nothing in the chain inspects what a call carries back
-(AGENTS.md). The gateway decides from its own vault instead.
+— while `agenthub auth refresh` on the same vault succeeded. The gateway decides from its own vault
+because the gate chain does not inspect call results.
 
 Refresher and gateway log the same four messages, and every record carries
 `trigger=expiry` (a proactive refresher) or `trigger=rejection` (a downstream 401/403) to say which

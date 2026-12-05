@@ -27,8 +27,7 @@ func seedEventLog(t *testing.T, records ...eventlog.Record) string {
 	return path
 }
 
-// The route exists so the GUI can read a file it may not import (AGENTS.md
-// hard constraint 1). What it must deliver is the record intact, including
+// The route gives the GUI access to the record intact, including
 // the identity fields that make a shared file placeable.
 func TestEventLogServesRecordsAndFilters(t *testing.T) {
 	base := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)

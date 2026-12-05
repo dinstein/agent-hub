@@ -36,7 +36,7 @@ import (
 // this the credential stayed dead until the client was restarted. Reading the
 // downstream's result to find out is not an option and never was — the gate
 // chain decides from configuration alone and nothing in it inspects what a
-// call carries back (AGENTS.md).
+// call carries back.
 //
 // The retry schedule is the deadline. On a failed renewal the source reports
 // a deadline one backoff rung away, so the round tripper keeps the credential

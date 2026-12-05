@@ -1,9 +1,5 @@
 # The OAuth client
 
-> **Answers** how a login is performed and a token refreshed, and where each step refuses rather than degrades.
-> **Not here** which provider shapes work and what is missing → [../status/oauth.md](../status/oauth.md); the flow as a sequence → [../flows.md#oauth-login-and-refresh](../flows.md#oauth-login-and-refresh).
-> **Kept true by** `internal/oauthflow`'s SSRF tests (`fakeAS`), the refresh-coordination tests, and `FuzzScanAuthParam`.
-
 `internal/oauthflow` is a headless OAuth 2.1 client: the discovery chain, dynamic registration, PKCE,
 three interaction modes, token exchange, writing into the vault, and refresh coordination. It is the
 only component that deliberately sends credentials to the public internet, and every constraint below is

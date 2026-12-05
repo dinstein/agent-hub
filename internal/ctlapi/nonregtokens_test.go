@@ -215,9 +215,8 @@ func TestTokenRevokeAlreadyRevokedIs409(t *testing.T) {
 // TokenCreateRequest is exported so a caller can build one. Its Servers field
 // documents "omitted/null = every server, [] = none", and it carried
 // omitempty, which drops an explicit [] off the wire entirely: a request for a
-// token scoped to NO servers arrived as one scoped to every server. Fail-open,
-// on a credential's allowlist — the direction AGENTS.md's `omitzero`, not
-// `omitempty` rule exists to prevent.
+// token scoped to NO servers arrived as one scoped to every server. The
+// explicit empty allowlist must survive serialization.
 //
 // Absence is asserted too, so a later "fix" cannot buy the empty case by
 // making nil serialize as null and losing the other half of the distinction.

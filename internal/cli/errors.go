@@ -131,7 +131,7 @@ func AuthFailedf(format string, a ...any) *Error {
 //
 // It used to say "reserved for the M1 governance gates". There are none: the
 // approval queue and the runtime scope change were removed rather than left
-// half-wired (AGENTS.md), so a reader looking for the gate this constructor
+// half-wired, so a reader looking for the gate this constructor
 // names would be looking for something that does not exist.
 func Deniedf(format string, a ...any) *Error {
 	return &Error{Code: CodeDenied, ExitCode: ExitDenied, Message: fmt.Sprintf(format, a...)}

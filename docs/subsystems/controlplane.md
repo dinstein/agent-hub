@@ -1,9 +1,5 @@
 # The control plane
 
-> **Answers** how the daemon exposes state and configuration, how the HTTP data plane is guarded, and how both frontends write through one implementation.
-> **Not here** the CLI's own rules → [cli.md](cli.md); what a call does once dispatched → [execution.md](execution.md).
-> **Kept true by** `test/e2e/apiwrite_test.go`, `TestAPITopicsMatchTheServedSet`, `TestInProcGateCountParity`.
-
 ```mermaid
 flowchart LR
     GUI["cmd/agenthub-gui"] -->|"api only"| API["api<br/>DTOs + Go client"]

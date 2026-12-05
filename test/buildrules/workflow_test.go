@@ -9,9 +9,7 @@ import (
 	"testing"
 )
 
-// `make ci-full` is documented as "everything the CI workflow runs", and
-// AGENTS.md tells you to run it before pushing. That promise is what makes a
-// local green run mean anything, and until now it rested on the two files
+// `make ci-full` should exercise every check in CI. That promise rested on the two files
 // being kept in step by eye.
 //
 // The direction that hurts is CI running something `ci-full` does not: the

@@ -493,10 +493,8 @@ func (d Deps) dialStdio(ctx context.Context, spec Spec) (transport.Transport, er
 	// saying what had been launched, and the answer had to be reconstructed
 	// from the registry instead of read off the run that stalled.
 	//
-	// `runtime` is the load-bearing field. AGENTS.md requires that isolation
-	// a config claims is delivered or refused rather than silently degraded
-	// to the host, and this is the only place recording which of the two a
-	// connection actually got.
+	// This records the selected runtime. A configured container runtime
+	// must run in a container or fail before spawning.
 	//
 	// The env is deliberately NOT here, at any level. It is the one input
 	// carrying expanded secrets (AGENTHUB_SECRET_<KEY>, secretref.go), and

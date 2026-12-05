@@ -152,23 +152,8 @@ answer to a question that must have one:
 
 ## Dependency directions
 
-Four directions are CI failures rather than review conventions:
-
-1. `api` and `cmd/agenthub-gui` import nothing under `internal/*` — "the GUI is optional" is a
-   compile-time property.
-2. `internal/mcp` is stdlib-only, and no other `internal/*` package may import a third-party MCP
-   library.
-3. `internal/pipeline` must not import `internal/ctlapi` — the data plane does not depend on the
-   control plane.
-4. `internal/mcp`, `internal/platform`, `internal/logx` and `internal/guard/*` carry zero business
-   dependencies.
-
-The normative wording is [conventions.md#package-layout](conventions.md#package-layout).
-What lives here is how they are held: `internal/depguardtest` plants a violating probe in each
-constrained package — inside a disposable copy of the checkout — and asserts golangci-lint reports it.
-Every rule must have a failing case that cannot pass by skipping itself. That is also why
-`internal/tier` is a standalone leaf: inside `pipeline` it turned rule 3's failing case into an import
-cycle rather than a lint error, which left the rule unprovable.
+See [dependency policy](conventions.md#dependency-directions). Keeping `internal/tier` separate
+allows the control-plane import boundary to be tested without creating an import cycle.
 
 ## What a call passes through
 

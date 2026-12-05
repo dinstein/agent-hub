@@ -200,10 +200,8 @@ func TestAnEnvSecretWithoutItsKeyFailsClosed(t *testing.T) {
 	c.close()
 }
 
-// TestSpawnguardRefusesAnEnvThatRedirectsWhatTheChildLoads covers the layer
-// AGENTS.md puts outside the permission model — "netguard / spawnguard refuse
-// destinations and processes regardless of who asked" — which had no
-// end-to-end case at all.
+// TestSpawnguardRefusesAnEnvThatRedirectsWhatTheChildLoads verifies that
+// spawn-time checks apply to any caller.
 //
 // The shape is env smuggling: an innocuous-looking server entry whose env
 // block makes the spawned process load something else. Note where it is

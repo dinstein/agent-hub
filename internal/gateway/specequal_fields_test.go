@@ -13,8 +13,7 @@ import (
 // connection-relevant field appear in them, and nothing checked it: a field
 // added to downstream.Spec or transport.DockerConfig and then populated by
 // SpecFromEntry, but never compared, leaves the old connection running under
-// the old definition. For the container block that is the failure AGENTS.md
-// names outright — an operator changes the image, the mounts or the network
+// the old definition. An operator changes the image, the mounts or the network
 // and keeps the previous isolation until something restarts the gateway.
 //
 // The rule was review-only, and the review it invites is expensive: proving

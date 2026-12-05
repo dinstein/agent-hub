@@ -1,9 +1,5 @@
 # The registry
 
-> **Answers** how configuration lives on disk, how five processes write it without disagreeing, and how a change reaches a running gateway.
-> **Not here** what the configuration means → [../model.md](../model.md); the write path as a sequence → [flows.md#config-writes](../flows.md#config-writes).
-> **Kept true by** `internal/registry`'s multi-process tests and `test/e2e/apiwrite_test.go`.
-
 `internal/registry` is the on-disk source of truth shared by the CLI, every gateway process and the
 daemon: multi-document, unknown-field-preserving, cross-process atomic writes, a monotonic generation,
 change awareness and self-write suppression.

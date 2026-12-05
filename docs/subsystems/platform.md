@@ -1,9 +1,5 @@
 # Platform, logging, profiling
 
-> **Answers** where files go on this machine, how a record is written and scrubbed, and how the profiling endpoint is exposed.
-> **Not here** what is written into those files → [records.md](records.md); the on-disk tree itself → [architecture.md#on-disk](../architecture.md#on-disk).
-> **Kept true by** `internal/platform`'s cross-platform tests (they resolve Windows paths from macOS) and `TestMandatoryLogFieldsUseTheirConstants`.
-
 Three packages with no business dependencies. `platform` resolves directories; `logx` writes records
 into them; `diag` exposes the runtime's own profiles. `platform` and `logx` are locked to the standard
 library by depguard, each with a failing case in `internal/depguardtest`.

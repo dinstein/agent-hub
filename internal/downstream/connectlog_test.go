@@ -117,8 +117,7 @@ func TestCapabilityNamesListsKeysAndSurvivesJunk(t *testing.T) {
 
 // The stdio path had no log call at all, so an entry that hung — the
 // documented normal for an npx/uvx cold start — left nothing saying what had
-// been launched. `runtime` is the load-bearing field: AGENTS.md requires that
-// isolation a config claims is delivered or refused, and this is the only
+// been launched. The log records whether the configured runtime was used. It is the only
 // place recording which of the two a connection actually got.
 func TestSpawningAStdioDownstreamIsRecorded(t *testing.T) {
 	t.Parallel()

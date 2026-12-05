@@ -1,9 +1,5 @@
 # The two guards
 
-> **Answers** which command shapes are refused before a process starts, and which destinations are refused before a connection is made.
-> **Not here** who is allowed to call what → [../model.md](../model.md); the docker isolation itself → [protocol.md](protocol.md).
-> **Kept true by** `internal/guard/spawnguard`'s bypass regression tests and `internal/depguardtest` (these packages carry zero business dependencies).
-
 Two questions, decided from the request itself before anything is contacted, and refused regardless of
 who asked. They are not permissions: no configuration grants an exemption.
 

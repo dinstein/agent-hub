@@ -31,8 +31,8 @@ var overlayOwningPackages = []string{"internal/scope", "internal/session"}
 // docs/subsystems/scope.md states the invariant absolutely, under internal/session's
 // invariants: "Nowhere in this package serializes an overlay. Losing them on
 // daemon restart is the design intent — a 'resurrected runtime loosening' is a
-// security incident, not an availability improvement." AGENTS.md says the same
-// in one line. An overlay is a RUNTIME RELAXATION of a security scope, so one
+// security incident, not an availability improvement." An overlay relaxes
+// a security scope at runtime, so one
 // that survives a restart is a narrowing the operator revoked, quietly back in
 // force.
 //

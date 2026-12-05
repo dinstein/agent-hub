@@ -142,18 +142,8 @@ flowchart TD
 
 ## 依赖方向
 
-有四条方向是 CI 的失败条件，而不是评审习惯：
-
-1. `api` 与 `cmd/agenthub-gui` 不导入任何 `internal/*`——"GUI 是可选的"是一条编译期性质。
-2. `internal/mcp` 只依赖标准库，其它 `internal/*` 包一律不得引入第三方 MCP 库。
-3. `internal/pipeline` 不得导入 `internal/ctlapi`——数据面不依赖控制面。
-4. `internal/mcp`、`internal/platform`、`internal/logx`、`internal/guard/*` 零业务依赖。
-
-规范措辞在 [conventions.md#package-layout](../conventions.md#package-layout)。
-这里写的是它们**怎么被守住**：`internal/depguardtest` 在每个受约束的包里种一个违规探针——种在检出的一次性
-副本里——然后断言 golangci-lint 报出它。每条规则都必须有一个不能靠跳过自己而通过的失败用例。这也是
-`internal/tier` 独立成叶子包的原因：它待在 `pipeline` 里时，规则 3 的失败用例会变成导入环而不是 lint 错误，
-规则就无法被证明。
+参见[依赖规则](../conventions.md#dependency-directions)。独立的 `internal/tier` 让控制面导入边界的测试
+不必制造导入环。
 
 ## 一次调用穿过什么
 

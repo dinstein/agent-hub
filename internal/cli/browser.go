@@ -74,13 +74,8 @@ func openBrowser(url string) error {
 
 // browserEnvNames is what a platform handler is given, and nothing else.
 //
-// An ALLOW list rather than a deny list, for the reason AGENTS.md gives for
-// tool selectors: the two answer "a variable that appears tomorrow" in
-// opposite directions, and here tomorrow's variable is a credential — a
-// bare secret name the operator opts in to is chosen by the operator, so no
-// deny list can enumerate them. The cost of an omission is a handler that
-// misbehaves; the cost of an over-broad rule is a token in a browser's
-// environment.
+// An allow list excludes new environment variables by default. The operator
+// can choose arbitrary credential names, so an exhaustive deny list is impossible.
 //
 // Each name is here because the opener needs it: the handler must be found
 // (PATH, COMSPEC, PATHEXT), it must know whose session this is (HOME, USER,

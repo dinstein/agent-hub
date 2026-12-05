@@ -23,7 +23,7 @@
 //
 // This list once carried two more families — a per-tool kill switch under
 // /v1/tools and an isolation set under /v1/quarantine. They were REMOVED with
-// the rest of the runtime governance surface (AGENTS.md: no approval queue, no
+// the rest of the runtime governance surface (no approval queue, no
 // runtime scope change, no scanning of what a downstream returned), and no
 // route, handler or store for either survives. They are named here only so
 // this list is not read as an implementation gap and filled back in.

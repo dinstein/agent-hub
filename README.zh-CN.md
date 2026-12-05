@@ -183,8 +183,8 @@ make ci      # build + test + lint
 make gui     # GUI 单独构建 —— 它不在默认构建里
 ```
 
-贡献规则——worktree 分支流程、commit 约定，以及 CI 强制的四条依赖方向约束——都在
-[AGENTS.md](AGENTS.md)（英文），其背后的裁决记录在 [docs/decisions/](docs/decisions/)（英文）。
+协作规则见 [AGENTS.md](AGENTS.md)，提交格式见[提交模板](.gitmessage)，兼容性约定见
+[docs/conventions.md](docs/conventions.md)（均为英文）。
 
 ## License
 

@@ -1,9 +1,5 @@
 # Writing into other applications' config files
 
-> **Answers** how `client connect` finds, edits and verifies a config file agenthub does not own.
-> **Not here** what a client is allowed to see afterwards → [../model.md](../model.md).
-> **Kept true by** `FuzzBlankJSONC`, `FuzzSpliceEntryKeepsEverythingElse`, `FuzzScanTOMLServers`, and `TestWindowsUserPathsAreTheOnesClientsRead`.
-
 `internal/clients` detects where an AI client keeps its config, writes the agenthub gateway entry in,
 takes it back out, and reports what is actually there. Everything it touches belongs to someone else,
 which is the source of every rule below.

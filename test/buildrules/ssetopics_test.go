@@ -15,7 +15,7 @@ import (
 // declares the same names for the clients that subscribe, and its own header
 // says the daemon MATCHES these rather than treating them as free text. The
 // duplication is not laziness and cannot be refactored away: `api` must not
-// import `internal/*` (AGENTS.md constraint 1), so the second copy is
+// import `internal/*`, so the second copy is
 // structurally required and therefore permanently unguarded.
 //
 // This project has already paid for exactly this shape once, inside ctlapi:

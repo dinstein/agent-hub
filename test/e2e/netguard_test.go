@@ -10,14 +10,7 @@ import (
 	"time"
 )
 
-// netguard is the other of the two layers AGENTS.md puts outside the
-// permission model — "netguard / spawnguard refuse destinations and processes
-// regardless of who asked" — and spawnguard got its first e2e last round.
-// This one had a single case, `TestHTTPDownstreamRefusedWithoutLocalProvenance`,
-// covering one address shape at one of the two enforcement points.
-//
-// The rule has a shape that a single case cannot show, and it is the shape an
-// operator meets: the refusal comes with a hint suggesting `--local`, and
+// The refusal comes with a hint suggesting `--local`, and
 // `--local` deliberately does NOT unblock most of what gets refused. It
 // launders a literal loopback URL and nothing else — never RFC1918, never
 // link-local — because those are the ranges cloud metadata services and

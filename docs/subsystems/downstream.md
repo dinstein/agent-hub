@@ -1,9 +1,5 @@
 # Downstream connections
 
-> **Answers** how one downstream server's connection lives and dies: the queue, the breaker, retries, credentials, derived instances.
-> **Not here** the wire protocol → [protocol.md](protocol.md); the name a tool is exposed under → [exposure.md](exposure.md).
-> **Kept true by** `internal/downstream`'s breaker and backoff tests, and `TestDerivedInstanceCapFallsBackToBase`.
-
 `internal/downstream` owns the entire lifecycle of one connection — spawn or dial, handshake, serialized
 call queue, circuit breaker, retries, tool table cache, health probing, and the pool that runs one server
 as several derived instances. It knows nothing about the name a tool is exposed under.

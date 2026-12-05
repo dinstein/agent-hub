@@ -8,8 +8,7 @@ import (
 	"testing"
 )
 
-// TestSelectorListsDoNotUseOmitempty enforces AGENTS.md's `omitzero`, not
-// `omitempty` rule on the fields it is about.
+// TestSelectorListsDoNotUseOmitempty keeps explicit empty allowlists on disk.
 //
 // `nil` and `[]` are different everywhere a selector appears: nil means "no
 // rule", `[]` means "nothing". `omitempty` drops both, so an explicit

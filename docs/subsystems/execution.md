@@ -1,9 +1,5 @@
 # Execution: the gates, the gateway, the quotas
 
-> **Answers** what happens between a routed name and a downstream call, and how the stdio gateway is assembled around it.
-> **Not here** the connection itself → [downstream.md](downstream.md); who may see what → [../model.md](../model.md).
-> **Kept true by** `TestFrozenGateChainOrder`, the stdio/in-process gate-count parity assertions, and `internal/ratelimit`'s multi-process test.
-
 `internal/pipeline` is the repository's only execute path. `internal/gateway` does only assembly.
 `internal/tier` is the vocabulary both use for read / write / destructive. `internal/ratelimit` wraps the
 call closure and is deliberately not a gate.

@@ -1,9 +1,5 @@
 # The three records
 
-> **Answers** what the hub writes down about itself, which stream answers which question, and which way each one fails.
-> **Not here** the ledger's place in a call → [flows.md#the-call-ledger](../flows.md#the-call-ledger).
-> **Kept true by** `make docs-check` (the event table is generated from `internal/eventlog`) and `internal/jsonl`'s multi-process append test.
-
 Three streams answer three different questions, and reaching for the wrong one is what makes an
 incident take an hour.
 

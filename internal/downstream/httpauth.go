@@ -380,8 +380,7 @@ func shouldRefreshOnStatus(code int) bool {
 // rather than with it, and a round tripper built with no endpoint at all
 // attaches nothing. This is the inner of the two gates that keep a
 // redirecting downstream from choosing where its credential is delivered;
-// the client's CheckRedirect is the outer one, and per AGENTS.md neither
-// is collapsed into the other.
+// the client's CheckRedirect is the outer check.
 func (a *authRoundTripper) attach(req *http.Request, tok string) *http.Request {
 	if tok == "" {
 		return req

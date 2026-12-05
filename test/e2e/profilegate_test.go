@@ -13,8 +13,7 @@ import (
 // tool allow`, one server's tools narrowed for one profile — had no call-side
 // case, and neither did any verb that TAKES something away.
 //
-// Both are the same omission seen from different sides, and the second is the
-// one AGENTS.md's model rests on. Every layer intersects and none can widen,
+// Both are the same omission seen from different sides. Every layer intersects and none can widen,
 // so a narrowing that does not reach the execute path is not a smaller
 // permission — it is no permission at all, worn as one. A test that only
 // reads tools/list cannot see the difference.

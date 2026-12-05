@@ -1,9 +1,5 @@
 # Conventions
 
-> **Answers** whether a name, a dependency direction, a command spelling or an engineering rule may move.
-> **Not here** why a settled question was settled that way → [decisions/](decisions/); how the system works → [architecture.md](architecture.md).
-> **Kept true by** `internal/depguardtest` (the dependency directions), `internal/cli/tree_test.go` (the command rules), and `test/buildrules` (the rest).
-
 This file registers the things you do not get to change casually. Changing it means changing an
 architectural convention. It carries nothing you can read off the tree.
 
@@ -58,21 +54,9 @@ should import another to do it. It used to live in `pipeline`, which turned rule
 
 ### Dependency directions
 
-Four CI failure conditions, not review conventions. Each must have a failing case proving it actually
-bites.
-
-1. `cmd/agenthub-gui` and `api` **must not** import any `internal/*`.
-2. `internal/mcp` **depends only on the standard library** — no third-party module at all — and no other
-   `internal/*` package may import any third-party MCP library.
-3. `internal/pipeline` must not import `internal/ctlapi`: the data plane does not depend on the control
-   plane.
-4. `internal/mcp`, `internal/platform`, `internal/logx` and `internal/guard/*` are
-   zero-business-dependency foundations.
-
-On rule 2: no `go get` of any MCP library. Bounded reads, `notifications/cancelled` forwarding, inline
-replies to reverse RPC and the trailing stdio stderr window are protocol-layer invariants needing precise
-control, while JSON-RPC encoding itself is not much work. The facade keeps the choice **reversible** —
-swapping the implementation stays sealed inside one package.
+The source of truth is [.golangci.yml](../.golangci.yml). The in-house protocol facade keeps
+bounded reads, cancellation, reverse RPC handling and the stdio stderr window under local
+control. An implementation swap should remain inside the facade.
 
 ### Retired names
 
@@ -100,37 +84,13 @@ They show up in early material; never use them.
 
 ## Command naming
 
-- **Resource groups are singular as the canonical name, with the plural as a cobra alias**: `server`,
-  `profile`, `client`, `session`, `skill`, `secret`, `token`. One alias per group.
-- **Action and flow groups take no plural alias**: `daemon`, `connect`, `auth`, `calls`, `logs`, `events`,
-  `config`, `doctor`, `catalog`. The plural marks a group you accumulate entries in, not every noun.
-  `logs` reads **across every process log at once**, which is what separates it from `daemon logs` (one
-  process) and `server logs` (one downstream connection's frames); the name may not move between the
-  three. `events` reads the event log, not the daemon's SSE stream.
-- List subcommands are always `ls`, and **every command supports `--json`**, with human and machine
-  output rendered from the same data structure.
-- **There is no top-level `tool` group.** The rule deciding which tools a server contributes lives on the
-  server entry beside `enabled`, so the group hangs off `server`.
-- **The two narrowing layers are one command at two altitudes**: `server tool` and `profile tool`, each
-  `ls | inspect | allow`, the writes taking `--only a,b | --all | --none` and the listings
-  `--search | --all`. A second spelling invites a second mental model, and `--all` (drop the rule) against
-  `--none` (store the empty list) is exactly the pair a second model gets backwards.
-- **A rule is read where it is stored; a listing reads its effect**
-  ([decision 0008](decisions/0008-rules-are-read-where-they-are-stored.md)).
-- **There is no `scope` group.** Narrowing is what a profile *is*, and handing a surface out lives on
-  `client`. The retired group maps one to one: `scope set --client X --profile P` → `client bind X P`,
-  `scope clear --client X` → `client unbind X`, `scope ls` → `client ls`.
-- **A live session cannot be renarrowed.** What a client sees is decided before it connects, so `session`
-  is read-and-terminate; edit the profile instead.
-- The `client` group is `ls | detect | inspect | connect | disconnect | bind | unbind`. There is no
-  `import`: a client's existing servers are brought over by pasting its configuration.
-- The built-in client ID for Antigravity CLI is `agy`. It replaces the legacy `gemini-cli` adapter.
-  Bind `agy` to the desired profile before connecting it.
-- The client ID for Grok Build CLI is `grok`. The Cursor adapter uses the ID `cursor`.
-- **`manual` prints the binary's own SKILL.md, and it is neither `skill doc` nor a flag.** Not under
-  `skill`, because every invariant that group has is built for text the operator imported from elsewhere
-  while this document is the binary describing itself; not a flag, because a flag that prints a document
-  and exits is a verb.
+The [CLI tree tests](../internal/cli/tree_test.go) pin command names and aliases. Command help
+describes the current surface. See [decision 0007](decisions/0007-tool-commands-live-under-server.md)
+for the shared server and profile syntax and [decision 0008](decisions/0008-rules-are-read-where-they-are-stored.md)
+for the distinction between a rule and its effect.
+
+The bundled manual is its own verb because it describes the running binary. The skill
+library handles text from other sources.
 
 ### `add` and `enable` are separate primitives, and stay that way
 
@@ -143,17 +103,9 @@ outage never becomes a configuration change; and **composition belongs to the ca
 
 ## Capability boundaries
 
-Not a to-do list — an honest grading of the current implementation.
-
-| Item | Status |
-|---|---|
-| Windows | platform layer filled in; CI gates on `GOOS=windows` build and vet, but it has **never run on a real Windows machine** ([status/windows.md](status/windows.md)) |
-| GUI | functionally complete, **not part of the default build**; `make gui` |
-| skills materialization | **client granularity only**, not per-session — the files live outside agenthub's read path |
-| skills from git sources | records and pins a revision, but **never runs git and never touches the network** |
-| TOON | a **one-way display projection with no decoder** ([decision 0004](decisions/0004-toon-and-signature-grammars.md)) |
-| teams | deliberately unimplemented, and **nothing in the tree reserves a seam for it** — a hook nobody can reach reads as a decision already half-made |
-| telemetry, update checker | decided against ([decision 0006](decisions/0006-no-telemetry-and-no-update-checker.md)) |
+See [Windows status](status/windows.md) for runtime verification gaps and
+[skills](subsystems/skills.md#capability-boundaries) for materialization limits.
+Team-level scoping is outside the current configuration model.
 
 ### Three things that must never be retrofitted
 
@@ -251,52 +203,19 @@ satisfy.
 
 ## Collaboration conventions
 
-**They live in [AGENTS.md](../AGENTS.md), not here** — worktree per feature, a draft PR per branch kept
-current and closed by the landing, one commit per subtask, `main` stays linear, `make ci-landing` after a
-rebase that moved the branch, `--ff-only` as the enforcement.
-
-Development workflow is not an architectural convention, and AGENTS.md is the file every coding agent
-reads first. This section once carried its own copy, and the copy had gone stale in the dangerous
-direction: commit straight to `main`.
+See [repository instructions](../AGENTS.md) and the [commit template](../.gitmessage).
 
 ## Engineering conventions
 
-- **Go 1.26+**; **LICENSE: MIT**.
-- `cobra` (CLI), `fsnotify` (watch), `zalando/go-keyring` (keyring), `log/slog`.
-- `golangci-lint` v2 plus depguard, which pins the four dependency directions, and `gofmt`/`goimports`
-  declared under `formatters:` — a section separate from `linters:`, and no less a CI failure for it.
-- CI: GitHub Actions, a macOS and Linux matrix running build, test and lint.
-
-| | |
-|---|---|
-| fake downstream MCP server | `internal/testutil/fakemcp` |
-| where reference repositories are cloned | `~/Develop/_refs/`, **outside the repository** |
-| per-process frame stream | `<data>/calls/<day>/frames-<bootid>-p<pid>.jsonl` |
+Wire names, ordering, and recovery wording are compatibility commitments. Change a golden
+output only when the intended change includes the client-visible contract.
 
 ### Every depguard constraint must have a failing case
 
-A violating sample plus a test that runs lint and asserts it fails. **A lint rule that is configured but
-not in effect is more dangerous than no rule at all** — and the same standard applies to the proof: when
-golangci-lint is absent it calls `t.Skip` and `make test` counts that as success, so the CI gate greps the
-verbose output for `--- SKIP` and fails on it. **A check that can quietly not run is a check you do not
-have.**
-
-**Owed: one of the seven configured rules has no failing case, and cannot get one from this harness.**
-`no-third-party-mcp-libs` denies three named third-party MCP SDKs repo-wide, none of which is in `go.mod`,
-while every probe must type-check — that is what makes a lint failure attributable to depguard and nothing
-else. A probe importing one of those packages would fail to build instead, so proving it needs a fake
-module planted in the disposable tree: a change to the harness, not one more case.
+A probe must type-check and fail for the intended depguard rule. Each control must pass.
+The CI proof also fails if the linter was unavailable.
 
 ### Three classes of test have been in CI from day one
 
-1. **Golden tests** — the signature grammar, search ordering, error copy. **Determinism is the contract**:
-   agents key retry logic and prompts off exact wording, so error text and ordering are frozen artifacts.
-   Fix the code, never the golden.
-2. **Cross-process concurrency tests** — single-line `O_APPEND` writes, monotonic generations.
-3. **Daemon `kill -9` injection tests** — the stdio data plane is unaffected.
-
-The fake downstream's **protocol generation** is scripted too: empty means no `server/discover`, hence the
-pre-2026 handshake every older script relies on; a list containing `2026-07-28` makes it a stateless server
-that then *requires* the per-request `_meta`. Only the subprocess driver reaches 2026 — the in-process pipe
-cannot implement the transport's unexported negotiation seam, so `Handshake` fails closed rather than
-sending bare requests a strict server would reject.
+Golden, cross-process concurrency, and daemon-crash tests cover client-visible behavior.
+The subprocess fake downstream is required for modern MCP negotiation.
