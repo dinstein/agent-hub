@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -8,10 +9,12 @@ import (
 )
 
 // FuzzSearchQuery drives the two inputs of a search that this hub did not
-// write: the query an agent composed, and a tool description a downstream
-// server published. Both go through tokenize, the spaceless-script pass
-// (cjk.go) and the stem stripper, and the description is indexed under a
-// size bound a hostile server would try to defeat.
+// write: the query an agent composed, and the text a downstream server
+// published about a tool. Both go through tokenize, the spaceless-script pass
+// (cjk.go) and the stem stripper, and the published text is indexed under
+// size bounds a hostile server would try to defeat. That text is fed in as
+// the description, the title, the raw input schema of one tool, and the
+// parameter name, description and enum value of another (fields.go).
 //
 // Properties: nothing panics; every content term is non-empty valid UTF-8
 // with no stop word and no stop rune in it; a hit has a positive score; and
@@ -26,6 +29,7 @@ func FuzzSearchQuery(f *testing.F) {
 		{"スクリーンショットを撮って", "スクリーンショットを撮る"},
 		{"generation", "Generate an image"},
 		{"getTicket", "searchTicketsUsingHTTPQuery returns aBCd"},
+		{"open issues", `{"properties":{"state":{"enum":["open",1,null]},"z":{"description":"按城市"}}}`},
 		{"ー", "ーーー"},
 		{"\xff\xfe", "\x00\xff"},
 	} {
@@ -46,7 +50,19 @@ func FuzzSearchQuery(f *testing.F) {
 				}
 			}
 		}
-		tools := []Tool{{Exposed: "s__t", ServerID: "s", RawTool: "t", Def: defWithDesc(desc)}}
+		asText := defWithDesc(desc)
+		asText.Title = desc
+		asSchema := defWithDesc(desc)
+		asSchema.InputSchema = []byte(desc)
+		asParam := defWithDesc("")
+		asParam.InputSchema, _ = json.Marshal(map[string]any{"properties": map[string]any{
+			desc: map[string]any{"description": desc, "enum": []string{desc}},
+		}})
+		tools := []Tool{
+			{Exposed: "s__t", ServerID: "s", RawTool: "t", Def: asText},
+			{Exposed: "s__u", ServerID: "s", RawTool: "u", Def: asSchema},
+			{Exposed: "s__v", ServerID: "s", RawTool: "v", Def: asParam},
+		}
 		s := New(Options{Mode: ModeLazy, Tools: tools})
 		a, errA := s.Search(SearchRequest{Query: query}, nil)
 		b, errB := s.Search(SearchRequest{Query: query}, nil)

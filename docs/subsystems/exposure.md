@@ -129,7 +129,8 @@ asymmetries are deliberate:
 
 ### The ranker and its budget
 
-`weightName` 10, `weightServer` 4, `weightDesc` 2, multiplied by `exactFactor` 3 or `prefixFactor` 1,
+`weightName` 10, `weightTitle` 6, `weightServer` 4, `weightDesc` 2, `weightParam` 1, multiplied by
+`exactFactor` 3 or `prefixFactor` 1,
 plus a `coverageBonus` of 5 rewarding coverage of more **distinct** query terms. Each term contributes at
 most once per field and occurrence counts are ignored, so stuffing repeated words into a description buys
 nothing; `minPrefixLen` 2 keeps single-letter terms from matching everything. `ConfidenceThreshold` = 30
@@ -143,6 +144,17 @@ camelCase and kebab-case names, titles, parameter schemas, Chinese descriptions)
 query's result with recall@1 and recall@5 in `testdata/recall.txt`. Its diff is what a ranking change
 gained and cost. The query set keeps what no lexical ranker can answer, synonyms and queries in a
 language the descriptions are not written in, so those show up as gains if anything ever answers them.
+
+**Five fields are searched: the raw name, the title, the server id, the description and the top-level
+parameters** (`fields.go`). The title is the `title` member, or the one in `annotations` where only that
+is set; it counts as the name for the floors below. The parameters are each top-level property's name,
+description and string enum values, read in name order; they count toward coverage but are not the name.
+`list open issues with label bug` names a tool by what it takes — a `labels` parameter, an `open` state —
+as often as by what it is called. Everything here is text a downstream server wrote, so each field has a
+bound that a hostile server cannot widen: `MaxTitleTokens` 16 and `MaxParamTokens` 256, beside
+`MaxDescriptionTokens`. Failure direction: **a title or a parameter can make a tool rank, never make it
+named.** Only the name tiers below name a tool, so no text a server adds to these fields can turn a search
+into a SearchGuard instruction; the worst it buys is a place in a list the agent still chooses from.
 
 **What is matched is the query's content terms, not its every word.** A closed list of English stop
 words (`a`, `the`, `of`, `to`, `my`, `please`, `tool` …) is dropped before ranking; a query made only of
@@ -178,8 +190,8 @@ and neither is escalated to.
 
 **A candidate must clear two floors.** It matches at least two thirds of the content terms, rounded up
 (`coverageNeeded`: 1→1, 2→2, 3→2, 4→3); and unless it matches every one of them, at least one match is on
-its tool name or server id. A tool the query reaches only partly, and only through its description, does
-something else. Without the floors any one shared word qualified, so a four-word query returned a
+its tool name, title or server id. A tool the query reaches only partly, and only through its description
+or parameters, does something else. Without the floors any one shared word qualified, so a four-word query returned a
 quarter of the catalogue and put an unrelated tool first whenever that one word sat in its name.
 
 **When nothing clears the floors, an exact tool-name term still answers.** `take a screenshot of the

@@ -17,8 +17,10 @@ import (
 // name asc) is a golden-tested contract — it must be exactly decidable.
 const (
 	weightName   = 10 // the raw tool name: what the agent is actually after
+	weightTitle  = 6  // the display title: the name in words, but never a handle
 	weightServer = 4  // the server id: useful disambiguation, weak signal
 	weightDesc   = 2  // the description: broad recall, lots of noise
+	weightParam  = 1  // parameter names, descriptions, enum values: what it takes
 
 	exactFactor  = 3 // token equality
 	prefixFactor = 1 // query token is a prefix of an indexed token
@@ -55,8 +57,10 @@ func coverageNeeded(n int) int { return (2*n + 2) / 3 }
 // toolIndex is the per-tool token index, built once per Surface.
 type toolIndex struct {
 	name   tokenSet
+	title  tokenSet
 	server tokenSet
 	desc   tokenSet
+	params tokenSet
 	// spaceless reports text in a script written without spaces in any
 	// field: only then do the query's spaceless terms count toward this
 	// tool's coverage (cjk.go).
@@ -181,7 +185,8 @@ func (ts tokenSet) hasPrefix(tok string) bool {
 }
 
 // buildIndex tokenises every visible tool once. Descriptions are truncated
-// at MaxDescriptionTokens tokens: a hostile server must not be able to make
+// at MaxDescriptionTokens tokens, titles at MaxTitleTokens and parameters at
+// MaxParamTokens (fields.go): a hostile server must not be able to make
 // every search expensive.
 //
 // It also WARMS the compact-signature cache (docs/subsystems/exposure.md, "warm during catalog indexing"):
@@ -194,13 +199,17 @@ func (s *Surface) buildIndex() {
 	sigs := toolsig.Shared()
 	for i, t := range s.tools {
 		name, nsp := indexTokens(indexWords(t.RawTool, 0))
+		title, tsp := indexTokens(indexWords(titleOf(t.Def), MaxTitleTokens))
 		server, ssp := indexTokens(indexWords(t.ServerID, 0))
 		desc, dsp := indexTokens(indexWords(t.Def.Description, MaxDescriptionTokens))
+		params, psp := indexTokens(paramTokens(t.Def.InputSchema))
 		s.index[i] = toolIndex{
 			name:        newTokenSet(name),
+			title:       newTokenSet(title),
 			server:      newTokenSet(server),
 			desc:        newTokenSet(desc),
-			spaceless:   nsp || ssp || dsp,
+			params:      newTokenSet(params),
+			spaceless:   nsp || tsp || ssp || dsp || psp,
 			exposedName: nameKey(tokenize(t.Exposed, 0)),
 			rawName:     nameKey(tokenize(t.RawTool, 0)),
 		}
@@ -212,7 +221,7 @@ func (s *Surface) buildIndex() {
 type coverage struct {
 	matched int  // terms that matched some field
 	counted int  // terms that count for this tool (cjk.go)
-	onName  bool // some match was in the name or the server id
+	onName  bool // some match was in the name, the title or the server id
 }
 
 // clears reports the two floors (scoreTool) for these terms.
@@ -252,15 +261,17 @@ func matchTerms(idx toolIndex, terms []string) termMatch {
 		m.all.counted++
 		g.counted++
 		n := fieldScore(idx.name, tok, weightName)
+		ti := fieldScore(idx.title, tok, weightTitle)
 		sv := fieldScore(idx.server, tok, weightServer)
-		part := n + sv + fieldScore(idx.desc, tok, weightDesc)
+		part := n + ti + sv + fieldScore(idx.desc, tok, weightDesc) +
+			fieldScore(idx.params, tok, weightParam)
 		if part == 0 {
 			continue
 		}
 		m.all.matched++
 		g.matched++
 		m.score += part
-		onName := n > 0 || sv > 0
+		onName := n > 0 || ti > 0 || sv > 0
 		m.all.onName = m.all.onName || onName
 		g.onName = g.onName || onName
 		m.nameTerm = m.nameTerm || (!sp && n == weightName*exactFactor)
@@ -272,9 +283,9 @@ func matchTerms(idx toolIndex, terms []string) termMatch {
 //
 // Two floors decide candidacy: the tool must match coverageNeeded of the
 // terms that count for it, and unless it matches every one of them, at least
-// one match must be in its name or its server id. A tool the query reaches
-// only through its description, and only in part, is a tool that does
-// something else.
+// one match must be in its name, its title or its server id. A tool the
+// query reaches only through its description or parameters, and only in
+// part, is a tool that does something else.
 //
 // A query mixing a spaceless script with ordinary words ("截图 screenshot")
 // usually says one thing twice, so the floors also pass when either script's
