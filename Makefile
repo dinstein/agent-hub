@@ -4,8 +4,7 @@
 # WHAT IS NOT HERE. GUI packaging (.app, universal merge, DMG) lives in
 # Taskfile.yml and the release artifacts in scripts/; both are reachable from
 # the release section below, and nothing in this file depends on either
-# existing. `make bin` must keep working if Taskfile.yml is deleted — "the GUI
-# is optional" is a compile-time constraint (AGENTS.md), not a preference.
+# existing. `make bin` works without the optional GUI.
 
 # Recipes run under bash, not /bin/sh. dash is /bin/sh on Linux runners and on
 # most Linux developer machines, and it has no `pipefail`.
@@ -15,8 +14,7 @@
 # in GNU Make 3.82; macOS ships 3.81 as /usr/bin/make, and 3.81 does not warn
 # about a variable it has never heard of — it just runs `$(SHELL) -c` with the
 # flags it always used. So on the platform this is developed on, `set -o
-# pipefail` was declared here, described as load-bearing, and silently absent,
-# which is the shape AGENTS.md calls worse than having no rule at all.
+# pipefail` was declared here and silently absent.
 #
 # Hence the belt AND the braces: this line for make >= 3.82, and an explicit
 # `set -o pipefail;` at the head of every recipe that decides pass/fail from
@@ -34,6 +32,8 @@ SHELL := bash
 GO ?= go
 GOLANGCI_LINT ?= golangci-lint
 NPM ?= npm
+export CHANGE_BASE ?= origin/main
+export REBASED_FROM ?=
 
 # One lint cache per checkout, not one per user.
 #
@@ -101,37 +101,12 @@ LDFLAGS += -X main.channel=$(CHANNEL)
 # The variable CI's Linux runner sets and a macOS runner does not. Setting it
 # must NOT move the run directory — AGENTHUB_DATA_DIR owns that decision on
 # every platform — and `make e2e-ci` is the regression test for exactly that
-# rule (AGENTS.md). The class of "only happens on CI" failure that once took
+# rule. The class of "only happens on CI" failure that once took
 # four rounds to diagnose was rooted here, so the reproduction gets a target
 # instead of a line to retype correctly.
 E2E_XDG ?= /tmp/fake-xdg-e2e
 
-# Fuzzing is opt-in and stays out of CI; `make test` already runs these targets'
-# seed corpora on every run, which is the fast half. The list is the inventory
-# of paths by which bytes we did not write arrive, and each entry carries its
-# package because they do not all live in internal/mcp:
-#
-#   FuzzParseMessage      downstream JSON-RPC frames
-#   FuzzSSEScanner        remote SSE streams — a hand-written line scanner,
-#                         the least trustworthy of them
-#   FuzzScanAuthParam     remote WWW-Authenticate, hand-written index scanning
-#   FuzzEncodeJSON        downstream tool results, on the response path
-#   FuzzScanTOMLServers   another application's config file, hand-written
-#   FuzzBlankJSONC        the JSONC comment-blanking pass
-#   FuzzSpliceEntryKeepsEverythingElse
-#                         the splice that edits a settings.json in place
-#   FuzzDecodeHeaderValue the Mcp-Name base64 sentinel a caller's header
-#                         carries, decoded before validation compares it to
-#                         the body
-#   FuzzToolArgumentHeaders
-#                         a downstream's x-mcp-header schema annotations and
-#                         the call arguments they lift into request headers
-#   FuzzSearchQuery       an agent's search query and a downstream's tool
-#                         description, through the tokenizer, the CJK pass
-#                         and the bounded index
-#
-# Touching one of those parsers means running its target — `make fuzz
-# FUZZ=FuzzSSEScanner` — not necessarily the whole set.
+# Fuzz seeds run under make test. The registry drives both fuzz and fuzz-list.
 FUZZTIME ?= 60s
 FUZZ_TARGETS := \
 	./internal/mcp:FuzzParseMessage \
@@ -184,6 +159,14 @@ docs-gen: ## Regenerate the generated blocks in docs/
 
 docs-check: ## Fail when a generated block in docs/ is out of date
 	$(GO) run ./scripts/docsgen -check
+
+.PHONY: verify-change buildrules
+buildrules: ## Run the repository policy and documentation tests
+	$(GO) test ./test/buildrules -count=1
+
+verify-change: ## Check the change from CHANGE_BASE (set REBASED_FROM to the pre-rebase HEAD when landing)
+	@targets="$$(bash scripts/change-check.sh "$$CHANGE_BASE" "$$REBASED_FROM")" && \
+	if [[ -n "$$targets" ]]; then $(MAKE) --no-print-directory $$targets; fi
 
 tidy: ## go mod tidy
 	$(GO) mod tidy
@@ -254,7 +237,7 @@ e2e-ci: ## The same suite with CI's Linux environment simulated
 	@mkdir -p $(E2E_XDG)
 	XDG_RUNTIME_DIR=$(E2E_XDG) $(GO) test ./test/e2e/ -count=1
 
-.PHONY: ci ci-full ci-landing ci-depguard-proof fuzz
+.PHONY: ci ci-full ci-landing ci-depguard-proof fuzz fuzz-list
 ci: build test lint docs-check ## Build + test + lint + generated docs: the pure check, no GUI, no artifacts
 
 # What the `ci` WORKFLOW runs, which is strictly more than `make ci`.
@@ -290,8 +273,7 @@ ci: build test lint docs-check ## Build + test + lint + generated docs: the pure
 ci-full: ci e2e-ci ci-depguard-proof cross-windows gui-frontend-ci gui-go gui-vet cross-windows-gui ## Everything the CI workflow runs, plus the CI-shaped e2e run
 
 # Landing a branch, as one command. `make ci-full` is necessary and not
-# sufficient, for two reasons AGENTS.md spells out and that are easy to perform
-# incorrectly by hand:
+# sufficient:
 #
 #   The run belongs AFTER the rebase, on code the branch has never been tested
 #   against. That is the entire cost of the rebase rule, and skipping it is how
@@ -307,10 +289,8 @@ ci-full: ci e2e-ci ci-depguard-proof cross-windows gui-frontend-ci gui-go gui-ve
 #
 # It does NOT export XDG_RUNTIME_DIR over the whole run any more, and that was
 # not a simplification: e2e is the only suite the variable reaches, so wrapping
-# ci-full in it made `make test`'s e2e run a second copy of e2e-ci. The gate
-# that AGENTS.md describes as covering both shapes covered one of them twice,
-# and it was the last gate before an irreversible push. ci-full now names
-# e2e-ci as a prerequisite, which pins that shape without touching the other.
+# ci-full in it made `make test`'s e2e run a second copy of e2e-ci. The
+# ci-full prerequisite gives e2e-ci its own environment.
 ci-landing: | $(LOGDIR) ## ci-full with the test cache dropped; run it after the rebase
 	$(GO) clean -testcache
 	@set -o pipefail; $(MAKE) --no-print-directory ci-full 2>&1 | tee $(LOGDIR)/ci.log
@@ -329,6 +309,9 @@ ci-depguard-proof: | $(LOGDIR) ## Prove the depguard rules fire; fail if the pro
 		echo "depguard proof was SKIPPED: install golangci-lint v2.12.2, a skipped proof is no proof" >&2; \
 		exit 1; \
 	fi
+
+fuzz-list: ## Print the package and target for each registered fuzz test
+	@printf '%s\n' $(FUZZ_TARGETS)
 
 # A failing target must fail the whole run, and getting that wrong here is
 # easy: a recipe's exit status is its LAST command, so the trailing `if`

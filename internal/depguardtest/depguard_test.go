@@ -301,6 +301,48 @@ func TestDepguardRulesActuallyFire(t *testing.T) {
 		})
 	})
 
+	t.Run("rule2_no_third_party_mcp", func(t *testing.T) {
+		// Local stand-ins let the probe type-check without importing or
+		// downloading the actual SDKs.
+		for _, module := range []string{
+			"github.com/modelcontextprotocol/go-sdk",
+			"github.com/mark3labs/mcp-go",
+			"github.com/metoro-io/mcp-golang",
+		} {
+			t.Run(module, func(t *testing.T) {
+				stub := t.TempDir()
+				writeProbe(t, filepath.Join(stub, "go.mod"), "module "+module+"\ngo 1.20\n")
+				writeProbe(t, filepath.Join(stub, "sdk.go"), "package sdk\n")
+				cmd := exec.Command("go", "mod", "edit",
+					"-require="+module+"@v0.0.0", "-replace="+module+"="+stub)
+				cmd.Dir = work
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("registering local module: %v\n%s", err, out)
+				}
+				t.Cleanup(func() {
+					cmd := exec.Command("go", "mod", "edit", "-droprequire="+module, "-dropreplace="+module)
+					cmd.Dir = work
+					if out, err := cmd.CombinedOutput(); err != nil {
+						t.Errorf("removing local module: %v\n%s", err, out)
+					}
+				})
+				t.Run("violation_blocked", func(t *testing.T) {
+					writeProbe(t, filepath.Join(work, "internal", "pipeline", "zz_depguard_probe_rule2.go"),
+						fmt.Sprintf("package pipeline\n\nimport _ %q\n", module))
+					out, err := runLint(t, bin, work, "internal/pipeline")
+					assertBlocked(t, "2-third-party", out, err)
+					if !strings.Contains(out, "from list 'no-third-party-mcp-libs'") || !strings.Contains(out, module) {
+						t.Fatalf("wrong diagnostic for %s:\n%s", module, out)
+					}
+				})
+				t.Run("clean_passes", func(t *testing.T) {
+					out, err := runLint(t, bin, work, "internal/pipeline")
+					assertClean(t, "2-third-party", out, err)
+				})
+			})
+		}
+	})
+
 	// Rule 3: internal/pipeline must not import internal/ctlapi.
 	// The rule was written before the package existed, so the test
 	// still materializes the directory when the copy has none, and removes

@@ -40,6 +40,8 @@ jobs:
         run: make ci-depguard-proof
       - name: Lint
         run: make lint
+      - name: Check generated documentation
+        run: make docs-check
       # There is no Windows runner here and nothing in this project has ever
       # executed on Windows. This step is the whole of what stands between that
       # and a Windows build quietly rotting — which is what was happening:
