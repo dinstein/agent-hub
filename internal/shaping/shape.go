@@ -131,12 +131,21 @@ func shape(res *mcp.CallResult, budget Budget, opts Options) (*mcp.CallResult, C
 	if res == nil || budget.Bytes <= 0 {
 		return res, Cursor{}, false
 	}
-	baselineBytes := resultBytes(res)
-	if baselineBytes <= budget.Bytes {
-		return res, Cursor{}, false
-	}
 	// No cursor authority: deliver everything rather than destroy data.
 	if opts.ID == "" || opts.Owner == "" {
+		return res, Cursor{}, false
+	}
+	structuredBytes := 0
+	if len(res.StructuredContent) != 0 {
+		// The response encoder compacts raw JSON and escapes HTML-sensitive
+		// characters. Budget the bytes that the response actually carries.
+		encoded, err := json.Marshal(res.StructuredContent)
+		if err != nil {
+			return res, Cursor{}, false
+		}
+		structuredBytes = len(encoded)
+	}
+	if len(res.Content)+structuredBytes <= budget.Bytes {
 		return res, Cursor{}, false
 	}
 	segs, ok := segmentize(res)
@@ -145,7 +154,7 @@ func shape(res *mcp.CallResult, budget Budget, opts Options) (*mcp.CallResult, C
 		return res, Cursor{}, false
 	}
 
-	textBudget := Budget{Bytes: budget.Bytes - len(res.StructuredContent)}
+	textBudget := Budget{Bytes: budget.Bytes - structuredBytes}
 	page, cutSeg, cutRunes := paginate(segs, textBudget)
 	if cutSeg < 0 {
 		// Everything fit once compacted (the raw payload was whitespace).
@@ -173,7 +182,7 @@ func shape(res *mcp.CallResult, budget Budget, opts Options) (*mcp.CallResult, C
 	// exceeds the budget the shaped page can cost MORE than the original.
 	// Delivering the original is then better on every axis — fewer bytes
 	// AND no data withheld — so shaping stands down.
-	if resultBytes(&out) >= baselineBytes {
+	if len(content) >= len(res.Content) {
 		return res, Cursor{}, false
 	}
 

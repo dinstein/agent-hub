@@ -73,7 +73,6 @@ func TestShapeGolden(t *testing.T) {
 	}
 }
 
-// The cursor id shape is frozen: "rc-" plus a zero-padded sequence.
 // The complete structured value may cost more than the target budget.
 func TestStructuredResultCanExceedBudget(t *testing.T) {
 	res := goldenResult()
@@ -82,6 +81,27 @@ func TestStructuredResultCanExceedBudget(t *testing.T) {
 	if !truncated || c.NextOffset != 0 || string(out.StructuredContent) != string(res.StructuredContent) {
 		t.Fatalf("shaping a large structured result: truncated=%v next=%d structured=%s", truncated, c.NextOffset, out.StructuredContent)
 	}
+}
+
+func TestStructuredBudgetUsesEncodedBytes(t *testing.T) {
+	t.Run("wire encoding removes insignificant whitespace", func(t *testing.T) {
+		res := &mcp.CallResult{
+			Content:           json.RawMessage(`[{"type":"text","text":"` + strings.Repeat("x", 200) + `"}]`),
+			StructuredContent: json.RawMessage(`{` + strings.Repeat(" ", 300) + `"ok":true}`),
+		}
+		out, cursor, truncated := Shape(res, Budget{Bytes: 256}, goldenOpts())
+		if truncated || !cursor.IsZero() || out != res {
+			t.Fatal("structured output that fits on the wire triggered pagination")
+		}
+	})
+	t.Run("wire escaping increases the cost", func(t *testing.T) {
+		res := goldenResult()
+		res.StructuredContent = json.RawMessage(`{"value":"` + strings.Repeat("&", 60) + `"}`)
+		out, cursor, truncated := Shape(res, Budget{Bytes: 256}, goldenOpts())
+		if !truncated || cursor.NextOffset != 0 || string(out.StructuredContent) != string(res.StructuredContent) {
+			t.Fatal("text consumed budget already needed for structured output")
+		}
+	})
 }
 
 func TestCursorIDShape(t *testing.T) {

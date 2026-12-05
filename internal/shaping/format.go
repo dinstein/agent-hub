@@ -153,8 +153,7 @@ func textOf(raw json.RawMessage) (string, bool) {
 	return probe.Text, true
 }
 
-// resultBytes is the delivered size of a result: content plus
-// structuredContent, the same measure Shape budgets against.
+// resultBytes measures raw payload sizes for the reformatting comparison.
 func resultBytes(res *mcp.CallResult) int {
 	if res == nil {
 		return 0
