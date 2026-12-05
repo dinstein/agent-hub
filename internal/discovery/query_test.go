@@ -88,6 +88,64 @@ func TestTokenizeMinimalStemming(t *testing.T) {
 	}
 }
 
+// A change of case that begins a word splits it; an all-capital word and a
+// digit after a letter do not.
+func TestTokenizeCaseBoundaries(t *testing.T) {
+	for in, want := range map[string]string{
+		"getTicket":               "get ticket",
+		"searchTicketsUsingQuery": "search tickets using query",
+		"GetTicket":               "get ticket",
+		"HTTPRequest":             "http request",
+		"getHTTPResponseCode":     "get http response code",
+		"s3Bucket":                "s3 bucket",
+		"oauth2":                  "oauth2",
+		"v2API":                   "v2 api",
+		"PM25":                    "pm25",
+		"NOW":                     "now",
+		"aBCd":                    "a b cd",
+		"ÉtatCivil":               "état civil",
+		"截图Screenshot":            "截图 screenshot",
+	} {
+		if got := strings.Join(tokenize(in, 0), " "); got != want {
+			t.Errorf("tokenize(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// The limit still counts split words.
+	if got := tokenize("getTicketByKey", 2); len(got) != 2 {
+		t.Errorf("tokenize with limit 2 = %q, want two tokens", got)
+	}
+}
+
+// Indexed text also keeps a split run whole, so a brand written in camel case
+// is still found by the one lower-case word an agent types for it.
+func TestIndexWordsKeepSplitRunsWhole(t *testing.T) {
+	for in, want := range map[string]string{
+		"Run JavaScript on GitHub": "run java script javascript on git hub github",
+		"read_file":                "read file",
+		"PM25 now":                 "pm25 now",
+		"截图Screenshot":             "截图 screenshot",
+	} {
+		if got := strings.Join(indexWords(in, 0), " "); got != want {
+			t.Errorf("indexWords(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// The whole run counts toward the limit like any token.
+	if got := indexWords("JavaScript code", 3); strings.Join(got, " ") != "java script javascript" {
+		t.Errorf("indexWords with limit 3 = %q", got)
+	}
+	s := New(Options{Mode: ModeLazy, Tools: []Tool{{Exposed: "b__eval", ServerID: "b", RawTool: "eval",
+		Def: defWithDesc("Evaluate a JavaScript expression.")}}})
+	for _, q := range []string{"javascript", "JavaScript", "java script"} {
+		res, err := s.Search(SearchRequest{Query: q}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Hits) != 1 {
+			t.Errorf("%q did not find a tool described with JavaScript", q)
+		}
+	}
+}
+
 // Meta-tool argument decoding: unknown fields are rejected rather than
 // silently dropped, and every failure is typed.
 func TestParseSearchArgs(t *testing.T) {

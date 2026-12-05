@@ -123,45 +123,151 @@ func Validate(raw string) (Query, error) {
 	return q, nil
 }
 
-// tokenize lowercases and splits on every non-alphanumeric rune. Tokens are
-// kept whole here; inflection is the ranker's business (stem in rank.go),
-// applied to both sides at match time, so the trace's word count and the
-// validation limits measure what the agent actually wrote. There is no
-// synonym table.
+// tokenize lowercases and splits on every non-alphanumeric rune, and inside
+// a run of letters at a change of case that starts a word (camelBoundary).
+// Tokens are kept whole otherwise; inflection is the ranker's business (stem
+// in rank.go), applied to both sides at match time, so the trace's word
+// count and the validation limits measure what the agent actually wrote.
+// There is no synonym table.
 //
 // limit caps the number of tokens produced (0 = unlimited); callers pass
 // limit+1 when they only need to know that a bound was exceeded.
-func tokenize(s string, limit int) []string {
+func tokenize(s string, limit int) []string { return splitWords(s, limit, false) }
+
+// indexWords is tokenize for text that is indexed rather than queried: a run
+// split at a change of case is also kept whole, after its pieces. JavaScript
+// indexes as java, script and javascript, so the query "javascript" — one
+// lower-case word, with no case to split at — still finds it, as do
+// "JavaScript" and "java script". The query side and the full-name keys stay
+// split only, so a name and the query that spells it agree.
+func indexWords(s string, limit int) []string { return splitWords(s, limit, true) }
+
+// splitWords implements tokenize and indexWords. whole adds each run of
+// letters and digits that was split into more than one word, whole, after
+// its words; it counts toward limit like any token.
+func splitWords(s string, limit int, whole bool) []string {
 	var out []string
-	var b strings.Builder
-	flush := func() bool {
-		if b.Len() == 0 {
-			return true
-		}
-		out = append(out, b.String())
-		b.Reset()
+	var word, run []rune // the word being read, and the run it belongs to
+	words := 0           // words already ended in this run
+	emit := func(rs []rune) bool {
+		out = append(out, string(rs))
 		return limit <= 0 || len(out) < limit
 	}
+	flush := func() bool { // ends the word
+		if len(word) == 0 {
+			return true
+		}
+		words++
+		ok := emit(word)
+		word = word[:0]
+		return ok
+	}
+	endRun := func() bool { // ends the word and the run
+		if !flush() {
+			return false
+		}
+		ok := true
+		if whole && words > 1 {
+			ok = emit(run)
+		}
+		run, words = run[:0], 0
+		return ok
+	}
 	inSpaceless := false
+	var prev, prev2 letterCase // the cases of the last two runes of word
 	for _, r := range s {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			// A spaceless script meeting another one is a word boundary
-			// (cjk.go): "截图screenshot" is two tokens, not one.
-			if sp := isSpaceless(r); sp != inSpaceless {
-				if !flush() {
-					return out
-				}
-				inSpaceless = sp
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			if !endRun() {
+				return out
 			}
-			b.WriteRune(unicode.ToLower(r))
+			prev, prev2 = caseNone, caseNone
 			continue
 		}
-		if !flush() {
-			return out
+		// A spaceless script meeting another one is a word boundary
+		// (cjk.go): "截图screenshot" is two tokens, not one.
+		if sp := isSpaceless(r); sp != inSpaceless {
+			if !endRun() {
+				return out
+			}
+			inSpaceless = sp
+			prev, prev2 = caseNone, caseNone
 		}
+		c := caseOf(r)
+		switch camelBoundary(prev2, prev, c) {
+		case splitBefore:
+			if !flush() {
+				return out
+			}
+		case splitBeforePrev:
+			if len(word) < 2 {
+				break // prev2 belonged to the word already flushed
+			}
+			last := word[len(word)-1]
+			word = word[:len(word)-1]
+			if !flush() {
+				return out
+			}
+			word = append(word, last)
+		}
+		lr := unicode.ToLower(r)
+		word = append(word, lr)
+		run = append(run, lr)
+		prev, prev2 = c, prev
 	}
-	flush()
+	endRun()
 	return out
+}
+
+// letterCase classifies a rune for camelBoundary.
+type letterCase uint8
+
+const (
+	caseNone  letterCase = iota // no rune yet, or a rune without case (most scripts)
+	caseUpper                   // an upper- or title-case letter
+	caseLower                   // a lower-case letter
+	caseDigit                   // a decimal digit
+)
+
+func caseOf(r rune) letterCase {
+	switch {
+	case unicode.IsUpper(r), unicode.IsTitle(r):
+		return caseUpper
+	case unicode.IsLower(r):
+		return caseLower
+	case unicode.IsDigit(r):
+		return caseDigit
+	default:
+		return caseNone
+	}
+}
+
+// Where camelBoundary splits a word.
+const (
+	noSplit         = iota
+	splitBefore     // before the current rune
+	splitBeforePrev // before the previous rune, which begins the next word
+)
+
+// camelBoundary decides whether the current rune, of case cur, after runes
+// of case prev and (before that) prev2, begins a new word. Tool names are
+// written in camelCase and PascalCase as often as in snake_case, and a name
+// kept as one token ("getticket") matched no query word, so the name, the
+// heaviest field, scored only through a prefix of its first word.
+//
+// Two boundaries are recognised, and nothing else: an upper-case letter
+// after a lower-case letter or a digit (getTicket, s3Bucket), and the last
+// capital of an acronym when a lower-case letter follows it (HTTPRequest is
+// HTTP and Request). An all-capital word (NOW, PM25) and a digit after a
+// letter (oauth2, v2) stay whole.
+func camelBoundary(prev2, prev, cur letterCase) int {
+	switch {
+	case cur == caseUpper && (prev == caseLower || prev == caseDigit):
+		return splitBefore
+	case cur == caseLower && prev == caseUpper && prev2 == caseUpper:
+		return splitBeforePrev
+	default:
+		return noSplit
+	}
 }
 
 // dedupTokens removes repeats while preserving first-occurrence order:

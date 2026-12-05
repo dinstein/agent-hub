@@ -193,9 +193,9 @@ func (s *Surface) buildIndex() {
 	s.index = make([]toolIndex, len(s.tools))
 	sigs := toolsig.Shared()
 	for i, t := range s.tools {
-		name, nsp := indexTokens(tokenize(t.RawTool, 0))
-		server, ssp := indexTokens(tokenize(t.ServerID, 0))
-		desc, dsp := indexTokens(tokenize(t.Def.Description, MaxDescriptionTokens))
+		name, nsp := indexTokens(indexWords(t.RawTool, 0))
+		server, ssp := indexTokens(indexWords(t.ServerID, 0))
+		desc, dsp := indexTokens(indexWords(t.Def.Description, MaxDescriptionTokens))
 		s.index[i] = toolIndex{
 			name:        newTokenSet(name),
 			server:      newTokenSet(server),

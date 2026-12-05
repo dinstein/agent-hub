@@ -150,10 +150,22 @@ them matches nothing. Verbs and qualifiers that some tool's name uses — `list`
 are deliberately not on it. Sentence-shaped queries are what agents actually write, and before the list
 `take a screenshot of the page` matched every tool whose description held `the`, `of` or `a`.
 
+**Words are split where their case changes, as well as at separators** (`camelBoundary`). Tool names
+are written in camelCase as often as in snake_case, and `getTicket` kept whole was one token no query
+word equals: the name, the heaviest field, scored only through a prefix of its first word, so
+`get ticket details` ranked a snake_case `get_issue` above it. A capital after a lower-case letter or a
+digit starts a word (`getTicket`, `s3Bucket`), and so does the last capital of an acronym followed by
+a lower-case letter (`HTTPRequest` is `http request`). An all-capital word (`NOW`, `PM25`) and a digit
+after a letter (`oauth2`) stay whole. Queries and names go through the same `tokenize`, so `getTicket`
+typed as a query is also the full name of that tool. Indexed text (`indexWords`) also keeps each split
+run whole, after its pieces: split alone, `JavaScript` in a description became `java script`, and the
+query `javascript`, one lower-case word with no case to split at, stopped finding it. A brand inside a
+longer camel-case name (`runJavaScript`) is still indexed only as its pieces and the whole name.
+
 **A query that is a tool's full name is a request for that tool, not a bag of words.** Before any word
 is dropped, the query's tokens are compared with each tool's exposed name and raw name, tokenised the
-same way (`nameKey`: case and separators ignored, so `fs__read_file`, `read_file` and `FS read file`
-all qualify). Matches sort ahead of every term match — a query equal to an exposed name byte for byte
+same way (`nameKey`: case and separators ignored, so `fs__read_file`, `read_file`, `readFile` and
+`FS read file` all qualify). Matches sort ahead of every term match — a query equal to an exposed name byte for byte
 first, then exposed-name keys, then raw-name keys — whatever their scores. The literal tier exists
 because the key is not injective: `fs__read_file` and `fs__read__file` are two handles with one key,
 and the query spelling one exactly must not get the other. The tiers exist at all because on terms

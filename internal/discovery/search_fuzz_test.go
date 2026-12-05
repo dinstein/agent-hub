@@ -25,6 +25,7 @@ func FuzzSearchQuery(f *testing.F) {
 		{"截图screenshot", "查询城市天气预报/Get the weather forecast for a city"},
 		{"スクリーンショットを撮って", "スクリーンショットを撮る"},
 		{"generation", "Generate an image"},
+		{"getTicket", "searchTicketsUsingHTTPQuery returns aBCd"},
 		{"ー", "ーーー"},
 		{"\xff\xfe", "\x00\xff"},
 	} {
