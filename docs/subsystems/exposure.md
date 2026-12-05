@@ -137,6 +137,13 @@ is calibrated so "confident" means "the query literally names this tool": an exa
 scores 35, a description-only exact match 11, a name-prefix-only match 15. Zero-scoring candidates are
 discarded.
 
+**Ranking changes are measured, not argued.** `TestSearchRecall` ranks a hundred labelled queries
+against `testdata/recall_catalog.json`, a catalogue of invented servers shaped like real ones (snake_case,
+camelCase and kebab-case names, titles, parameter schemas, Chinese descriptions), and freezes each
+query's result with recall@1 and recall@5 in `testdata/recall.txt`. Its diff is what a ranking change
+gained and cost. The query set keeps what no lexical ranker can answer, synonyms and queries in a
+language the descriptions are not written in, so those show up as gains if anything ever answers them.
+
 **What is matched is the query's content terms, not its every word.** A closed list of English stop
 words (`a`, `the`, `of`, `to`, `my`, `please`, `tool` …) is dropped before ranking; a query made only of
 them matches nothing. Verbs and qualifiers that some tool's name uses — `list`, `get`, `all`, `new` —
