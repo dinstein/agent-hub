@@ -41,7 +41,7 @@ func TestScopeDeniedCallAcquiresNoDerivedInstance(t *testing.T) {
 		"s1": fakemcp.Minimal("echo"),
 		"fs": fakemcp.Minimal("echo"),
 	})
-	_, c, _ := startGateway(t, Config{ClientID: "prof-client", Resolver: resolver, Dial: rec.dial})
+	_, c := startGateway(t, Config{ClientID: "prof-client", Resolver: resolver, Dial: rec.dial})
 	c.answerRoots = true
 	c.roots = []mcp.Root{{URI: "file:///w/app", Name: "app"}}
 	c.initialize(mcp.ProtocolVersion, mcp.ClientCapabilities{Roots: &mcp.RootsCapability{}})

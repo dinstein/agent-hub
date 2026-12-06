@@ -40,15 +40,15 @@ func variantCorpus() []Tool {
 	return out
 }
 
-func variantSurface(t *testing.T, variants bool) *Surface {
+func variantSurface(t *testing.T) *Surface {
 	t.Helper()
-	return New(Options{Mode: ModeLazy, Tools: variantCorpus(), IntentVariants: variants})
+	return New(Options{Mode: ModeLazy, Tools: variantCorpus(), IntentVariants: true})
 }
 
 // The split surface is frozen: its six entries, their order and their
 // descriptions are what a client's tool allowlist is configured against.
 func TestGoldenLazyListWithVariants(t *testing.T) {
-	s := variantSurface(t, true)
+	s := variantSurface(t)
 	assertGolden(t, "lazy_list_variants.json", marshalDefs(t, s.List()))
 }
 
@@ -77,7 +77,7 @@ func TestCompatModeKeepsSingleCallTool(t *testing.T) {
 }
 
 func TestVariantListReplacesCallToolExactlyOnce(t *testing.T) {
-	names := listNames(variantSurface(t, true).List())
+	names := listNames(variantSurface(t).List())
 	if slices.Contains(names, MetaCallTool) {
 		t.Errorf("variant mode still exposes the single %s door: %v", MetaCallTool, names)
 	}
@@ -95,7 +95,7 @@ func TestVariantListReplacesCallToolExactlyOnce(t *testing.T) {
 // Classification follows what the surface actually LISTED: a door the client
 // was never shown must not be answerable, in either direction.
 func TestClassifyMatchesTheListedDoors(t *testing.T) {
-	split := variantSurface(t, true)
+	split := variantSurface(t)
 	compat := New(Options{Mode: ModeLazy, Tools: variantCorpus()})
 
 	if got := split.Classify(MetaCallTool); got != KindUnknown {
@@ -127,7 +127,7 @@ func TestVariantNamesAreAlwaysReserved(t *testing.T) {
 // call_with is the agent's only instruction about which door to use, so it
 // must be derived from the same function the door check applies.
 func TestCallWithPointsAtTheEnforcedVariant(t *testing.T) {
-	s := variantSurface(t, true)
+	s := variantSurface(t)
 	want := map[string]string{
 		"fs__read_file":   MetaCallToolRead,
 		"fs__write_file":  MetaCallToolWrite,
@@ -152,7 +152,7 @@ func TestCallWithPointsAtTheEnforcedVariant(t *testing.T) {
 
 // Every wrong door is rejected, and the rejection names the right one.
 func TestVariantMismatchIsRejected(t *testing.T) {
-	s := variantSurface(t, true)
+	s := variantSurface(t)
 	cases := []struct {
 		exposed, used, want string
 	}{
@@ -181,7 +181,7 @@ func TestVariantMismatchIsRejected(t *testing.T) {
 
 // The rejection wording is a contract: an agent keys its retry off it.
 func TestGoldenTierMismatchWording(t *testing.T) {
-	s := variantSurface(t, true)
+	s := variantSurface(t)
 	var b strings.Builder
 	for _, tc := range []struct{ exposed, used string }{
 		{"fs__delete_file", MetaCallToolRead},
@@ -213,7 +213,7 @@ func TestCompatModeSkipsTheDoorCheck(t *testing.T) {
 // An unknown tool must fail as unknown BEFORE the tier check runs: the door
 // check must never become an oracle for which tools exist.
 func TestUnknownToolBeatsTheDoorCheck(t *testing.T) {
-	s := variantSurface(t, true)
+	s := variantSurface(t)
 	_, _, err := s.ResolveCallVariant(MetaCallToolRead, callArgs("fs__nope"))
 	var de *Error
 	if !asError(err, &de) || de.Code != CodeUnknownTool {
@@ -224,7 +224,7 @@ func TestUnknownToolBeatsTheDoorCheck(t *testing.T) {
 // The search reply must point at the variant AND tell the agent to read
 // call_with rather than to reach for a name it already knows.
 func TestGoldenSearchWithVariants(t *testing.T) {
-	s := variantSurface(t, true)
+	s := variantSurface(t)
 	res, sr := s.HandleSearch(json.RawMessage(`{"query":"delete file","limit":3}`), nil)
 	if res.IsError {
 		t.Fatalf("search errored: %s", res.Content)
@@ -236,7 +236,7 @@ func TestGoldenSearchWithVariants(t *testing.T) {
 }
 
 func TestSearchHintDiffersByDoorShape(t *testing.T) {
-	split := variantSurface(t, true).hint()
+	split := variantSurface(t).hint()
 	compat := New(Options{Mode: ModeLazy, Tools: variantCorpus()}).hint()
 	if split == compat {
 		t.Fatal("the search hint must tell the agent which door shape it is facing")

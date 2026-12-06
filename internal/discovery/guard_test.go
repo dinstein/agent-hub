@@ -185,9 +185,9 @@ func TestSearchGuardTruncatesTheReply(t *testing.T) {
 func TestSearchGuardIsRaceSafe(t *testing.T) {
 	g := NewSearchGuard()
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		wg.Add(1)
-		go func(i int) {
+		go func() {
 			defer wg.Done()
 			for j := 0; j < 100; j++ {
 				g.ObserveSearch("a", ConfidenceThreshold)
@@ -196,7 +196,7 @@ func TestSearchGuardIsRaceSafe(t *testing.T) {
 				}
 				g.State()
 			}
-		}(i)
+		}()
 	}
 	wg.Wait()
 }

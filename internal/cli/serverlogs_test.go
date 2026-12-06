@@ -13,7 +13,7 @@ import (
 
 // seedFrames writes a day of frame records the way a gateway would: one
 // process-owned file inside one UTC day of the ledger.
-func seedFrames(t *testing.T, dataDir string, lines ...string) string {
+func seedFrames(t *testing.T, dataDir string, lines ...string) {
 	t.Helper()
 	day := time.Now().UTC().Format("2006-01-02")
 	dir := filepath.Join(dataDir, "calls", day)
@@ -24,7 +24,6 @@ func seedFrames(t *testing.T, dataDir string, lines ...string) string {
 	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return path
 }
 
 // frameLine builds one record with the current day's timestamp, so `since`

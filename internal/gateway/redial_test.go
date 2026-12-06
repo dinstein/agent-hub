@@ -55,7 +55,7 @@ func TestRedialRecoversAFailedDownstream(t *testing.T) {
 		failures: 2,
 		inner:    scriptedDial(map[string]*fakemcp.Script{"alpha": fakemcp.Minimal("echo")}),
 	}
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID:   "redial",
 		Resolver:   resolver,
 		Dial:       fd.fn,
@@ -78,7 +78,7 @@ func TestRedialLeavesAConnectedServerAlone(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "alpha")
 	dials := newDialCounter(scriptedDial(map[string]*fakemcp.Script{"alpha": fakemcp.Minimal("echo")}))
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID:   "redial-idle",
 		Resolver:   resolver,
 		Dial:       dials.fn,

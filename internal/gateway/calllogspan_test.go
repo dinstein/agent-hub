@@ -167,7 +167,7 @@ func TestAuditRecordsCompleteRequestRouteAndBoundedResult(t *testing.T) {
 	setCallsPolicy(t, resolver, func(p *registry.CallsPolicy) {
 		p.ResultMode, p.ResultBytes = "truncated", 24
 	})
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "audited", Face: "http", Resolver: resolver,
 		Secrets: ledgerSecretResolver(ledgerTestKey()),
 		Dial:    scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -214,7 +214,7 @@ func TestAuditLazyCallToolKeepsWrapperAndEffectiveArguments(t *testing.T) {
 	setCallsPolicy(t, resolver, func(p *registry.CallsPolicy) { p.ResultMode = "none" })
 	ext := externalRegistry(t, resolver)
 	setGovernance(t, ext, func(g *registry.GovernanceDoc) { g.Discovery = "lazy" })
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "audit-lazy", Resolver: resolver, Secrets: ledgerSecretResolver(ledgerTestKey()),
 		Dial: scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
 	})
@@ -246,7 +246,7 @@ func TestAuditRecordsMetaAndUnroutableAttempts(t *testing.T) {
 	setCallsPolicy(t, resolver, func(p *registry.CallsPolicy) { p.ResultMode = "errors" })
 	ext := externalRegistry(t, resolver)
 	setGovernance(t, ext, func(g *registry.GovernanceDoc) { g.Discovery = "lazy" })
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "audit-attempts", Resolver: resolver, Secrets: ledgerSecretResolver(ledgerTestKey()),
 		Dial: scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
 	})
@@ -287,7 +287,7 @@ func TestAuditRecordsUnsupportedProtocolToolAttempt(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver)
 	setCallsPolicy(t, resolver, func(p *registry.CallsPolicy) { p.ResultMode = "errors" })
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "audit-protocol", Resolver: resolver, Secrets: ledgerSecretResolver(ledgerTestKey()),
 	})
 	raw := json.RawMessage(`{"name":"status","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2099-01-01"}}`)
@@ -315,7 +315,7 @@ func TestLedgerFinishFailureDoesNotReplaceTheServedResponse(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
 	setCallsPolicy(t, resolver, func(p *registry.CallsPolicy) {})
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "finish-fails", Resolver: resolver,
 		Secrets: ledgerSecretResolver(ledgerTestKey()),
 		Dial:    scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -352,7 +352,7 @@ func TestLedgerUnavailableDoesNotStopTheCall(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
 	setCallsPolicy(t, resolver, func(p *registry.CallsPolicy) {})
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "audit-missing-key", Resolver: resolver,
 		Secrets: func(context.Context, secrets.Ref) (string, bool, error) { return "", false, nil },
 		Dial:    scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -384,7 +384,7 @@ func TestLedgerAtCapacityDoesNotStopTheCall(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
 	setCallsPolicy(t, resolver, func(p *registry.CallsPolicy) { p.MaxBytes = 1 })
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "audit-full", Resolver: resolver, Secrets: ledgerSecretResolver(ledgerTestKey()),
 		Dial: scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
 	})
@@ -421,7 +421,7 @@ func TestAuditRecordsGateDenial(t *testing.T) {
 		tx.Profiles.V.Profiles["team"] = registry.Doc[registry.Profile]{V: registry.Profile{Servers: []string{"s1"}}}
 		tx.Clients.V.Clients["audit-deny"] = registry.Doc[registry.ClientEntry]{V: registry.ClientEntry{Profile: "team"}}
 	})
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "audit-deny", Resolver: resolver, Secrets: ledgerSecretResolver(ledgerTestKey()),
 		Dial: scriptedDial(map[string]*fakemcp.Script{
 			"s1": fakemcp.Minimal("echo"), "s2": fakemcp.Minimal("echo"),
@@ -448,7 +448,7 @@ func TestAuditRecordsCancellationWithoutReply(t *testing.T) {
 	seedRegistry(t, resolver, "hang")
 	setCallsPolicy(t, resolver, func(p *registry.CallsPolicy) { p.ResultMode = "none" })
 	script := fakemcp.Minimal("stuck").With(fakemcp.NeverRespond(mcp.MethodToolsCall))
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "audit-cancel", Resolver: resolver, Secrets: ledgerSecretResolver(ledgerTestKey()),
 		Dial: scriptedDial(map[string]*fakemcp.Script{"hang": script}),
 	})
@@ -474,7 +474,7 @@ func TestAuditRecordsCancellationWithoutReply(t *testing.T) {
 func TestAuditEnableHotReloadsIntoRunningGateway(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "audit-hot", Resolver: resolver, Secrets: ledgerSecretResolver(ledgerTestKey()),
 		Dial: scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
 	})
@@ -507,7 +507,7 @@ func TestAuditRecordsEveryUpstreamMethod(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
 	setCallsPolicy(t, resolver, func(p *registry.CallsPolicy) {})
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "audit-methods", Resolver: resolver,
 		Secrets: ledgerSecretResolver(ledgerTestKey()),
 		Dial:    scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -551,7 +551,7 @@ func TestAuditRecordsWhichSurfaceWasCalled(t *testing.T) {
 	seedRegistry(t, resolver, "fake")
 	setCallsPolicy(t, resolver, func(p *registry.CallsPolicy) { p.ResultMode = "none" })
 	setGovernance(t, externalRegistry(t, resolver), func(g *registry.GovernanceDoc) { g.Discovery = "lazy" })
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "audit-surface", Resolver: resolver,
 		Secrets: ledgerSecretResolver(ledgerTestKey()),
 		Dial:    scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -585,7 +585,7 @@ func TestLedgerCapturesPayloadsForUnroutedRequests(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
 	setCallsPolicy(t, resolver, func(p *registry.CallsPolicy) { p.ResultMode = "full" })
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "ledger-unrouted", Resolver: resolver,
 		Secrets: ledgerSecretResolver(ledgerTestKey()),
 		Dial:    scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),

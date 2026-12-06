@@ -16,7 +16,7 @@ const goldenNotFound = `[{"type":"text","text":"fetch_result: unknown or expired
 	`Re-run the original tool call to obtain a fresh result and cursor."}]`
 
 // retained builds a store holding one entry owned by goldenOwner.
-func retained(t *testing.T, full string) (*MemStore, Entry) {
+func retained(t *testing.T, full string) *MemStore {
 	t.Helper()
 	s := NewMemStore(0)
 	s.Clock = func() time.Time { return goldenNow }
@@ -27,13 +27,13 @@ func retained(t *testing.T, full string) (*MemStore, Entry) {
 	if err := s.Put(t.Context(), e); err != nil {
 		t.Fatal(err)
 	}
-	return s, e
+	return s
 }
 
 // Owner verification is the only isolation fetch_result has, and every way
 // of failing it must be indistinguishable (docs/flows.md).
 func TestFetchMissesAreIndistinguishable(t *testing.T) {
-	store, _ := retained(t, strings.Repeat("secret payload. ", 100))
+	store := retained(t, strings.Repeat("secret payload. ", 100))
 
 	expired := NewMemStore(0)
 	expired.Clock = func() time.Time { return goldenNow.Add(time.Hour) }
@@ -82,7 +82,7 @@ func TestFetchMissesAreIndistinguishable(t *testing.T) {
 // achieved by denying everyone.
 func TestFetchServesOwner(t *testing.T) {
 	full := strings.Repeat("payload. ", 60)
-	store, _ := retained(t, full)
+	store := retained(t, full)
 	res, ok := Fetch(t.Context(), store, goldenOwner, goldenID, 0)
 	if !ok {
 		t.Fatal("owner must be served")
@@ -100,7 +100,7 @@ func TestFetchServesOwner(t *testing.T) {
 // delivered, there is simply nothing left.
 func TestFetchOffsetEdges(t *testing.T) {
 	full := "abcdefghij"
-	store, _ := retained(t, full)
+	store := retained(t, full)
 	neg, ok := Fetch(t.Context(), store, goldenOwner, goldenID, -5)
 	if !ok || blockText(t, neg.Content, 0) != full {
 		t.Errorf("negative offset must clamp to 0, got %s", neg.Content)
@@ -179,7 +179,7 @@ func TestFetchUnboundedBudget(t *testing.T) {
 // but it must not serve data either. Fetch collapses it into the same
 // not-found response: the caller's ctx error is already the real signal.
 func TestFetchCancelledContext(t *testing.T) {
-	store, _ := retained(t, "payload")
+	store := retained(t, "payload")
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	res, ok := Fetch(ctx, store, goldenOwner, goldenID, 0)
@@ -194,7 +194,7 @@ func TestFetchCancelledContext(t *testing.T) {
 // Store contract: every failure mode returns ErrNotFound and nothing more
 // specific.
 func TestStoreGetErrorIsUniform(t *testing.T) {
-	store, _ := retained(t, "payload")
+	store := retained(t, "payload")
 	for _, tc := range []struct {
 		owner  Owner
 		cursor string

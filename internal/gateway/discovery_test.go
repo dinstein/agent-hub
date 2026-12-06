@@ -87,7 +87,7 @@ func TestLazyModeSurfaceAndDispatch(t *testing.T) {
 	t.Parallel()
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "lazy-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -179,7 +179,7 @@ func TestLazyDropsUnknownBareNames(t *testing.T) {
 	ext := externalRegistry(t, resolver)
 	setGovernance(t, ext, func(gov *registry.GovernanceDoc) { gov.Discovery = "lazy" })
 
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "lazy-drop",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -211,7 +211,7 @@ func TestGroupedModeListing(t *testing.T) {
 	ext := externalRegistry(t, resolver)
 	setGovernance(t, ext, func(gov *registry.GovernanceDoc) { gov.Discovery = "grouped" })
 
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "grouped-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -271,7 +271,7 @@ func TestResultShapingAndFetchResult(t *testing.T) {
 		Result: &mcp.CallResult{Content: content},
 	}}}
 
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "shape-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": script}),

@@ -93,20 +93,13 @@ func (a adminResp) wantErr(t *testing.T, status int, code string) {
 	}
 }
 
-// adminServer boots a control plane with the state and logs directories
-// wired, which is what the daemon does in production.
-func adminServer(t *testing.T, mutate func(*Options)) (*testEnv, string, string) {
+// adminServer boots a control plane with the state directory wired, which is
+// what the daemon does in production.
+func adminServer(t *testing.T) *testEnv {
 	t.Helper()
-	dir := t.TempDir()
-	stateDir := filepath.Join(dir, "state")
-	logsDir := filepath.Join(dir, "logs")
-	_, env := startServer(t, func(o *Options) {
-		o.StateDir = stateDir
-		if mutate != nil {
-			mutate(o)
-		}
-	})
-	return env, stateDir, logsDir
+	stateDir := filepath.Join(t.TempDir(), "state")
+	_, env := startServer(t, func(o *Options) { o.StateDir = stateDir })
+	return env
 }
 
 // stdioEntry is a minimal valid stdio server entry.
@@ -125,7 +118,7 @@ func TestAdminErrorCodeContract(t *testing.T) {
 }
 
 func TestServerCreateReadPatchDelete(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 
 	created := doAdmin(t, env.sock, http.MethodPost, "/v1/servers", map[string]any{
 		"id":    "github",
@@ -188,7 +181,7 @@ func TestServerCreateReadPatchDelete(t *testing.T) {
 // A patch that mentions a map field REPLACES it. Merging would make a leaked
 // environment variable impossible to remove through this endpoint.
 func TestServerPatchReplacesMapsWholesale(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	entry := stdioEntry()
 	entry["env"] = map[string]string{"A": "1", "B": "2"}
 	doAdmin(t, env.sock, http.MethodPost, "/v1/servers", map[string]any{"id": "s", "entry": entry})
@@ -208,7 +201,7 @@ func TestServerPatchReplacesMapsWholesale(t *testing.T) {
 // The confops validation chain is reached, not re-implemented: an unknown
 // transport is refused with the code confops freezes.
 func TestServerCreateValidationFailures(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 
 	doAdmin(t, env.sock, http.MethodPost, "/v1/servers", map[string]any{
 		"id": "bad", "entry": map[string]any{"transport": "carrier-pigeon"},
@@ -226,7 +219,7 @@ func TestServerCreateValidationFailures(t *testing.T) {
 // A PATCH on a server nobody registered is the uniform 404, byte-identical
 // to an unknown route (anti-probing).
 func TestAdminUnknownResourcesAreUniform404(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	reference := doAdmin(t, env.sock, http.MethodGet, "/v1/definitely-not-a-route", nil)
 	reference.wantErr(t, http.StatusNotFound, CodeNotFound)
 
@@ -257,13 +250,13 @@ func TestAdminUnknownResourcesAreUniform404(t *testing.T) {
 // A path segment carrying an escaped slash must not smuggle an extra
 // segment past the router.
 func TestAdminPathEscapingIsNotSmuggling(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	doAdmin(t, env.sock, http.MethodGet, "/v1/servers/a%2Fb", nil).
 		wantErr(t, http.StatusNotFound, CodeNotFound)
 }
 
 func TestStalePreconditionConflicts(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	seedServer(t, env.reg, "seed", true) // moves the generation
 	current := env.reg.Snapshot().Generation
 
@@ -296,7 +289,7 @@ func TestStalePreconditionConflicts(t *testing.T) {
 // The two accepted spellings are aliases of ONE value. Disagreeing numbers
 // are refused rather than resolved by a guess about a concurrency guard.
 func TestPreconditionSpellingsMustAgree(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	doAdmin(t, env.sock, http.MethodPost, "/v1/servers", map[string]any{
 		"id": "x", "entry": stdioEntry(), "expected_generation": 1, "expectedGeneration": 2,
 	}).wantErr(t, http.StatusBadRequest, CodeBadRequest)
@@ -309,7 +302,7 @@ func TestPreconditionSpellingsMustAgree(t *testing.T) {
 // control plane announces them itself — otherwise a GUI edit would be the
 // one change nobody is told about.
 func TestWritePublishesRegistryChange(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	sub := env.bus.Subscribe(event.DefaultBuffer)
 	defer sub.Close()
 
@@ -340,7 +333,7 @@ func TestWritePublishesRegistryChange(t *testing.T) {
 }
 
 func TestProfileLifecycle(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	seedServer(t, env.reg, "github", true)
 
 	if got := doAdmin(t, env.sock, http.MethodPost, "/v1/profiles",
@@ -414,7 +407,7 @@ func TestProfileLifecycle(t *testing.T) {
 // A patch is exactly one operation: combining two would leave a request that
 // half-applied when the second confops call failed.
 func TestProfilePatchIsOneOperation(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	doAdmin(t, env.sock, http.MethodPost, "/v1/profiles", map[string]any{"name": "dev"})
 
 	doAdmin(t, env.sock, http.MethodPatch, "/v1/profiles/dev", map[string]any{
@@ -427,7 +420,7 @@ func TestProfilePatchIsOneOperation(t *testing.T) {
 }
 
 func TestProfileListAndActiveMarker(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	doAdmin(t, env.sock, http.MethodPost, "/v1/profiles", map[string]any{"name": "dev"})
 	doAdmin(t, env.sock, http.MethodPost, "/v1/profiles", map[string]any{"name": "ops"})
 
@@ -458,7 +451,7 @@ func TestProfileListAndActiveMarker(t *testing.T) {
 }
 
 func TestScopeBinding(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	seedServer(t, env.reg, "github", true)
 	doAdmin(t, env.sock, http.MethodPost, "/v1/profiles", map[string]any{"name": "dev"})
 
@@ -542,7 +535,7 @@ func TestScopeBinding(t *testing.T) {
 }
 
 func TestScopeRejectsUnknownValues(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	doAdmin(t, env.sock, http.MethodPut, "/v1/scope/cursor",
 		map[string]any{"profile": map[string]any{"kind": "whatever"}}).
 		wantErr(t, http.StatusBadRequest, confops.CodeUsage)
@@ -560,7 +553,7 @@ func TestScopeRejectsUnknownValues(t *testing.T) {
 }
 
 func TestGovernanceListAndSet(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 
 	var list struct {
 		Generation uint64 `json:"generation"`
@@ -632,7 +625,7 @@ func TestGovernanceListAndSet(t *testing.T) {
 }
 
 func TestGovernanceSetHonoursPrecondition(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	current := env.reg.Snapshot().Generation
 	doAdmin(t, env.sock, http.MethodPut, "/v1/config/discovery", map[string]any{
 		"value": "grouped", "expected_generation": current + 5,
@@ -645,7 +638,7 @@ func TestGovernanceSetHonoursPrecondition(t *testing.T) {
 // Bodies are bounded; a malformed one is a client error, never a partial
 // write.
 func TestAdminRejectsMalformedBodies(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	doAdmin(t, env.sock, http.MethodPost, "/v1/servers", "{not json").
 		wantErr(t, http.StatusBadRequest, CodeBadRequest)
 	doAdmin(t, env.sock, http.MethodPost, "/v1/servers", nil).

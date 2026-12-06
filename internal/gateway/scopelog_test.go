@@ -21,7 +21,7 @@ func TestStartupLogsTheEffectiveScopeShape(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "s1", "s2")
 	log, sink := newCallLog()
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "scopeshape", Resolver: resolver, Log: log,
 		Dial: scriptedDial(map[string]*fakemcp.Script{
 			"s1": fakemcp.Minimal("echo"),
@@ -76,7 +76,7 @@ func TestScopeConvergenceIsLoggedAtDebug(t *testing.T) {
 	})
 
 	log, sink := newCallLog() // this handler is Enabled at every level
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "convergence", Resolver: resolver, Log: log,
 		Dial: scriptedDial(map[string]*fakemcp.Script{
 			"s1": fakemcp.Minimal("echo"),
@@ -115,7 +115,7 @@ func TestScopeConvergenceIsSkippedBelowDebug(t *testing.T) {
 
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "noconvergence", Resolver: resolver, Log: log,
 		Dial: scriptedDial(map[string]*fakemcp.Script{"s1": fakemcp.Minimal("echo")}),
 	})
@@ -180,7 +180,7 @@ func TestDanglingProfileDiagnosticReachesTheLog(t *testing.T) {
 	})
 
 	log, sink := newCallLog()
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "danglingprof", Resolver: resolver, Log: log,
 		Dial: scriptedDial(map[string]*fakemcp.Script{"s1": fakemcp.Minimal("echo")}),
 	})

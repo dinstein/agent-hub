@@ -117,7 +117,7 @@ func TestFailedToolCallIsLogged(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "alpha")
 	log, sink := newCallLog()
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "calllog", Resolver: resolver, Log: log,
 		Dial: scriptedDial(map[string]*fakemcp.Script{
 			"alpha": fakemcp.Minimal("echo").With(fakemcp.Rule{
@@ -164,7 +164,7 @@ func TestDeniedToolCallIsLoggedWithItsGateAndCode(t *testing.T) {
 		}}
 	})
 	log, sink := newCallLog()
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "denylog", Resolver: resolver, Log: log,
 		Dial: scriptedDial(map[string]*fakemcp.Script{
 			"s1": fakemcp.Minimal("echo"),
@@ -208,7 +208,7 @@ func TestServedToolCallIsLoggedAtInfo(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "alpha")
 	log, sink := newCallLog()
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "okcalllog", Resolver: resolver, Log: log,
 		Dial: scriptedDial(map[string]*fakemcp.Script{"alpha": fakemcp.Minimal("echo")}),
 	})
@@ -237,7 +237,7 @@ func TestClosingADownstreamNamesTheReason(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "alpha", "beta")
 	log, sink := newCallLog()
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "closelog", Resolver: resolver, Log: log,
 		Dial: scriptedDial(map[string]*fakemcp.Script{
 			"alpha": fakemcp.Minimal("echo"),

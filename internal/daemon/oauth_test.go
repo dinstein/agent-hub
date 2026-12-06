@@ -618,3 +618,13 @@ func TestRefresherBackoffClearedByFreshLogin(t *testing.T) {
 		t.Fatalf("failure count = %d, want it cleared by the fresh login", n)
 	}
 }
+
+// failCount reports a server's consecutive failure count. It is a test
+// accessor: the "attempt" field of the refresh-failure line comes from
+// noteFailure's return, which is the count at the instant of the failure
+// rather than whatever it has become by the time a line is formatted.
+func (r *refresher) failCount(id string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.fails[id]
+}

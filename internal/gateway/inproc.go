@@ -129,7 +129,7 @@ func (c *Conn) Do(ctx context.Context, req *mcp.Request) *mcp.Response {
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
-		return errorResponse(req.ID, mcp.CodeInternalError, ErrConnClosed.Error())
+		return errorResponse(req.ID, ErrConnClosed.Error())
 	}
 	c.pending[wireID.Key()] = ch
 	if headers := mcp.ReceivedToolArgumentHeaders(ctx); headers != nil {
@@ -145,7 +145,7 @@ func (c *Conn) Do(ctx context.Context, req *mcp.Request) *mcp.Response {
 	frame := mcp.NewRequest(wireID, req.Method, req.Params)
 	if err := c.fw.WriteFrame(frame); err != nil {
 		_ = c.takeHTTPArgumentHeaders(wireID)
-		return errorResponse(req.ID, mcp.CodeInternalError, "agenthub could not reach its gateway: "+err.Error())
+		return errorResponse(req.ID, "agenthub could not reach its gateway: "+err.Error())
 	}
 
 	select {
@@ -154,9 +154,9 @@ func (c *Conn) Do(ctx context.Context, req *mcp.Request) *mcp.Response {
 		// its own cancellation path is notifications/cancelled, which this
 		// face has no channel to receive, so the work is left to finish and
 		// its result dropped rather than half-cancelled.
-		return errorResponse(req.ID, mcp.CodeInternalError, "request cancelled")
+		return errorResponse(req.ID, "request cancelled")
 	case <-c.runDone:
-		return errorResponse(req.ID, mcp.CodeInternalError, ErrConnClosed.Error())
+		return errorResponse(req.ID, ErrConnClosed.Error())
 	case res := <-ch:
 		out := *res
 		out.ID = req.ID
@@ -283,7 +283,8 @@ func (c *Conn) deliver(res *mcp.Response) {
 	}
 }
 
-// errorResponse builds one JSON-RPC error answer for the caller's id.
-func errorResponse(id mcp.ID, code int, msg string) *mcp.Response {
-	return mcp.NewErrorResponse(id, &mcp.Error{Code: code, Message: msg})
+// errorResponse builds the internal-error JSON-RPC answer for the caller's id.
+// Every failure it reports is the in-process link's own, never the tool's.
+func errorResponse(id mcp.ID, msg string) *mcp.Response {
+	return mcp.NewErrorResponse(id, &mcp.Error{Code: mcp.CodeInternalError, Message: msg})
 }

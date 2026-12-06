@@ -162,7 +162,7 @@ func TestHotReloadServerAddRemove(t *testing.T) {
 		"alpha": fakemcp.Minimal("echo"),
 		"beta":  fakemcp.Minimal("echo"),
 	}))
-	_, c, _ := startGateway(t, Config{ClientID: "hot", Resolver: resolver, Dial: dials.fn})
+	_, c := startGateway(t, Config{ClientID: "hot", Resolver: resolver, Dial: dials.fn})
 	c.initialize(mcp.ProtocolVersion, mcp.ClientCapabilities{})
 	waitForTools(t, c, "alpha__echo")
 
@@ -218,7 +218,7 @@ func TestHotReloadProfileNarrowRestore(t *testing.T) {
 		"s1": fakemcp.Minimal("echo"),
 		"s2": fakemcp.Minimal("echo"),
 	}))
-	_, c, _ := startGateway(t, Config{ClientID: "prof-client", Resolver: resolver, Dial: dials.fn})
+	_, c := startGateway(t, Config{ClientID: "prof-client", Resolver: resolver, Dial: dials.fn})
 	c.initialize(mcp.ProtocolVersion, mcp.ClientCapabilities{})
 	waitForTools(t, c, "s1__echo", "s2__echo")
 	callToolOK(t, c, "s2__echo")
@@ -273,7 +273,7 @@ func TestHotReloadServerTraceFlip(t *testing.T) {
 	dials := newDialCounter(scriptedDial(map[string]*fakemcp.Script{
 		"alpha": fakemcp.Minimal("echo"),
 	}))
-	_, c, _ := startGateway(t, Config{ClientID: "hot", Resolver: resolver, Dial: dials.fn})
+	_, c := startGateway(t, Config{ClientID: "hot", Resolver: resolver, Dial: dials.fn})
 	c.initialize(mcp.ProtocolVersion, mcp.ClientCapabilities{})
 	waitForTools(t, c, "alpha__echo")
 

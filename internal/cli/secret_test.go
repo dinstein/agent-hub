@@ -9,11 +9,10 @@ import (
 
 // secretEnv pins the vault to the encrypted file so no test touches the
 // real OS keychain (and no test can pop a confirmation dialog).
-func secretEnv(t *testing.T) string {
+func secretEnv(t *testing.T) {
 	t.Helper()
-	dir := setDataDir(t)
+	setDataDir(t)
 	t.Setenv(secrets.EnvEncKey, "test-passphrase-for-cli-secrets")
-	return dir
 }
 
 // theSecret is the sentinel value: no output of any command may contain it.

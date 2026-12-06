@@ -80,7 +80,7 @@ func flagValue(argv []string, name string) (string, bool) {
 // gateway whose PATH finds the stand-in first, and returns the client and the
 // transcript. The plain server is how a case knows the gateway is past its
 // dialling phase.
-func startBoxedGateway(t *testing.T, dataDir string, env []string, addArgs ...string) (*gatewayClient, string) {
+func startBoxedGateway(t *testing.T, env []string, addArgs ...string) (*gatewayClient, string) {
 	t.Helper()
 	bin, transcript := fakeDocker(t)
 	runAgenthubEnv(t, env, "", append([]string{"server", "add", "boxed"}, append(addArgs, "--json")...)...)
@@ -102,7 +102,7 @@ func TestTheContainerLimitsReachTheDockerCommandLine(t *testing.T) {
 	dataDir := t.TempDir()
 	mount := t.TempDir()
 
-	c, transcript := startBoxedGateway(t, dataDir, testEnv(dataDir),
+	c, transcript := startBoxedGateway(t, testEnv(dataDir),
 		"--cmd", "/opt/app/server", "--args", "--serve",
 		"--image", "alpine:3",
 		"--memory", "512m",
@@ -183,7 +183,7 @@ func TestASecretInAContainerEnvIsPassedByNameNotByValue(t *testing.T) {
 	const secret = "s3cr3t-container-api-key"
 	runAgenthubEnv(t, env, secret+"\n", "secret", "set", "boxed", "API_KEY", "--stdin")
 
-	c, transcript := startBoxedGateway(t, dataDir, env,
+	c, transcript := startBoxedGateway(t, env,
 		"--cmd", "/opt/app/server", "--image", "alpine:3",
 		"--env", "SERVICE_API_KEY=${SECRET_API_KEY}",
 	)
@@ -218,7 +218,7 @@ func TestASecretInAContainerEnvIsPassedByNameNotByValue(t *testing.T) {
 func TestExtraDockerArgsLandBeforeTheImage(t *testing.T) {
 	dataDir := t.TempDir()
 
-	c, transcript := startBoxedGateway(t, dataDir, testEnv(dataDir),
+	c, transcript := startBoxedGateway(t, testEnv(dataDir),
 		"--cmd", "/opt/app/server", "--image", "alpine:3",
 		"--docker-arg", "--pids-limit=64",
 	)

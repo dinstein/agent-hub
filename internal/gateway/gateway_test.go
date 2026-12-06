@@ -125,8 +125,8 @@ type testClient struct {
 }
 
 // startGateway assembles a gateway over io.Pipe pairs, runs it, and returns
-// the white-box handle, the client, and the run error channel.
-func startGateway(t *testing.T, cfg Config) (*gateway, *testClient, chan error) {
+// the white-box handle and the client.
+func startGateway(t *testing.T, cfg Config) (*gateway, *testClient) {
 	t.Helper()
 	gwInR, gwInW := io.Pipe()   // client → gateway
 	gwOutR, gwOutW := io.Pipe() // gateway → client
@@ -162,7 +162,7 @@ func startGateway(t *testing.T, cfg Config) (*gateway, *testClient, chan error) 
 		_ = gwOutW.Close()
 		<-c.readDone
 	})
-	return g, c, errCh
+	return g, c
 }
 
 func (c *testClient) readLoop(r io.Reader) {
@@ -351,7 +351,7 @@ func TestStartupSequenceAndFullCallPath(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
 	release := make(chan struct{})
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     gatedDial(release, scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")})),
@@ -444,7 +444,7 @@ func TestCancelledStopsInFlightCall(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "hang")
 	script := fakemcp.Minimal("stuck").With(fakemcp.NeverRespond(mcp.MethodToolsCall))
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"hang": script}),
@@ -479,7 +479,7 @@ func TestToolCacheRoundTrip(t *testing.T) {
 
 	// Run 1: connect, aggregate, persist.
 	run1 := func() {
-		_, c, _ := startGateway(t, Config{
+		_, c := startGateway(t, Config{
 			ClientID: "run1",
 			Resolver: resolver,
 			Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -495,7 +495,7 @@ func TestToolCacheRoundTrip(t *testing.T) {
 	run1()
 
 	// Run 2: the downstream hangs forever — the cache answers.
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "run2",
 		Resolver: resolver,
 		Dial:     hangingDial,
@@ -538,7 +538,7 @@ func TestCorruptRegistryStillServesFromCache(t *testing.T) {
 		t.Fatalf("corrupt servers.json: %v", err)
 	}
 
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     hangingDial,
@@ -557,7 +557,7 @@ func TestDownstreamRootsReverseRPC(t *testing.T) {
 	t.Parallel()
 	resolver := testResolver(t.TempDir())
 	// No downstream servers needed: the peer handler is exercised directly.
-	g, c, _ := startGateway(t, Config{ClientID: "test-client", Resolver: resolver})
+	g, c := startGateway(t, Config{ClientID: "test-client", Resolver: resolver})
 	c.answerRoots = true
 	c.roots = []mcp.Root{{URI: "file:///workspace", Name: "workspace"}}
 
@@ -611,7 +611,7 @@ func TestDownstreamRootsReverseRPC(t *testing.T) {
 func TestNoRootsCapabilityYieldsEmpty(t *testing.T) {
 	t.Parallel()
 	resolver := testResolver(t.TempDir())
-	g, c, _ := startGateway(t, Config{ClientID: "test-client", Resolver: resolver})
+	g, c := startGateway(t, Config{ClientID: "test-client", Resolver: resolver})
 	c.answerRoots = true
 	c.roots = []mcp.Root{{URI: "file:///secret"}}
 	c.initialize(mcp.ProtocolVersion, mcp.ClientCapabilities{}) // no roots capability

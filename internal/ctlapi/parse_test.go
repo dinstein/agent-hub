@@ -38,7 +38,7 @@ func parseConfig(t *testing.T, sock, text string) adminResp {
 
 // The shapes docs/subsystems/controlplane.md names, end to end over the socket.
 func TestParseClientConfigShapesOverTheWire(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 
 	cases := []struct {
 		name    string
@@ -111,7 +111,7 @@ func TestParseClientConfigShapesOverTheWire(t *testing.T) {
 // Parsing writes NOTHING: no registry entry, no ledger record. A preview is a
 // read, exactly like the dry-run of a client connect.
 func TestParseWritesNothing(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	before := env.reg.Snapshot().Generation
 
 	res := parseConfig(t, env.sock, `{"mcpServers":{"fs":{"command":"npx"}}}`)
@@ -127,7 +127,7 @@ func TestParseWritesNothing(t *testing.T) {
 }
 
 func TestParseReportsWarningsAndSkips(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	res := parseConfig(t, env.sock, `{"mcpServers":{
 		"agenthub":{"command":"agenthub","args":["connect","--client","cursor"]},
 		"fs":{"command":"npx","timeout":60,"env":{"API_TOKEN":"literal-value"}}}}`)
@@ -155,7 +155,7 @@ func TestParseReportsWarningsAndSkips(t *testing.T) {
 // this" has a next step, and burying it in a generic parse failure would
 // hide the only useful part of the answer.
 func TestParseUnsupportedFormatsOverTheWire(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	for _, text := range []string{
 		"[mcp_servers.fs]\ncommand = \"npx\"\n",
 		"mcpServers:\n  - name: fs\n",
@@ -169,7 +169,7 @@ func TestParseUnsupportedFormatsOverTheWire(t *testing.T) {
 }
 
 func TestParseRejectsUnusableInput(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	for _, tc := range []struct{ name, text string }{
 		{"empty", "   "},
 		{"not json", "hello"},

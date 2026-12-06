@@ -103,7 +103,7 @@ func TestCtlLinkReportsServerRuntime(t *testing.T) {
 	})
 
 	seedRegistry(t, resolver, "good", "bad")
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "cursor",
 		Resolver: resolver,
 		// "bad" has no script: scriptedDial fails it, which is the shape of

@@ -42,7 +42,7 @@ func listChangedOnCall() downstream.DialFunc {
 }
 
 // openSSE issues one streaming request and returns a reader over its body.
-func openSSE(t *testing.T, d *httpDaemon, method, bearer, session string, body []byte) (*http.Response, *bufio.Reader) {
+func openSSE(t *testing.T, d *httpDaemon, method, bearer, session string, body []byte) *bufio.Reader {
 	t.Helper()
 	url := "http://" + d.addr + httpbridge.DefaultPath
 	var reader *bytes.Reader
@@ -82,7 +82,7 @@ func openSSE(t *testing.T, d *httpDaemon, method, bearer, session string, body [
 	if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
 		t.Fatalf("Content-Type = %q, want text/event-stream", ct)
 	}
-	return res, bufio.NewReader(res.Body)
+	return bufio.NewReader(res.Body)
 }
 
 // awaitNotification reads events until one carries method, or the deadline
@@ -176,7 +176,7 @@ func TestHTTPGetStreamDeliversToolsListChanged(t *testing.T) {
 
 	session := d.initialize(t, value)
 	finishHandshake(t, d, value, session)
-	_, br := openSSE(t, d, http.MethodGet, value, session, nil)
+	br := openSSE(t, d, http.MethodGet, value, session, nil)
 
 	callEcho(t, d, value, session)
 	awaitNotification(t, br, mcp.NotificationToolsListChanged)
@@ -207,7 +207,7 @@ func TestHTTPListenStreamDeliversToolsListChanged(t *testing.T) {
 			Notifications: mcp.SubscriptionFilter{ToolsListChanged: true},
 			Meta:          &mcp.RequestMeta{ProtocolVersion: mcp.Version2026},
 		})))
-	_, br := openSSE(t, d, http.MethodPost, value, "", listen)
+	br := openSSE(t, d, http.MethodPost, value, "", listen)
 
 	ack := awaitNotification(t, br, mcp.NotificationSubscriptionsAcknowledged)
 	var acked mcp.SubscriptionsAcknowledgedParams

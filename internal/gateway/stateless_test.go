@@ -31,7 +31,7 @@ func meta2026(caps mcp.ClientCapabilities) *mcp.RequestMeta {
 func TestInitializeClampsStatelessVersion(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -49,7 +49,7 @@ func TestInitializeClampsStatelessVersion(t *testing.T) {
 func TestStatelessSessionEndToEnd(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -140,7 +140,7 @@ func TestStatelessSessionEndToEnd(t *testing.T) {
 func TestStatelessCatalogWentLiveFirstDoesNotPushUnsolicited(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -173,7 +173,7 @@ func TestStatelessCatalogWentLiveFirstDoesNotPushUnsolicited(t *testing.T) {
 func TestStatelessRejectsWrongMetaVersion(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -212,7 +212,7 @@ func TestLegacySessionNeverSeesResultType(t *testing.T) {
 			Content:    json.RawMessage(`[{"type":"text","text":"ok"}]`),
 		},
 	}}
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": script}),
@@ -271,7 +271,7 @@ func TestResultWithNoContentIsAnEmptyArray(t *testing.T) {
 	script := fakemcp.Minimal("echo")
 	// A result with resultType and nothing else: no content member at all.
 	script.Tools[0].Result = &mcp.CallResult{}
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": script}),
@@ -324,7 +324,7 @@ func TestResultMetaTravelsMinusTheReservedNamespace(t *testing.T) {
 				`"com.example.tools/traceId":"abc123",` +
 				`"io.modelcontextprotocol/serverInfo":{"name":"downstream-x","version":"9"}}}`)}},
 	})
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": script}),

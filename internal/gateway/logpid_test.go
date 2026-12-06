@@ -25,7 +25,7 @@ func TestGatewayLogCarriesThePID(t *testing.T) {
 
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "alpha")
-	g, c, _ := startGateway(t, Config{ClientID: "pidtest", Resolver: resolver, Log: log})
+	g, c := startGateway(t, Config{ClientID: "pidtest", Resolver: resolver, Log: log})
 	c.initialize(mcp.ProtocolVersion, mcp.ClientCapabilities{})
 	g.log.Info("a record that must be attributable")
 
@@ -76,7 +76,7 @@ func TestGatewayLogNeverRepeatsTheClientKey(t *testing.T) {
 
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "alpha")
-	_, c, _ := startGateway(t, Config{ClientID: "dup-test", Resolver: resolver, Log: log})
+	_, c := startGateway(t, Config{ClientID: "dup-test", Resolver: resolver, Log: log})
 	c.initialize(mcp.ProtocolVersion, mcp.ClientCapabilities{})
 
 	key := `"` + logx.FieldClient + `":`

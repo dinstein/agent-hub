@@ -92,7 +92,7 @@ func TestDerivedInstancePerRoot(t *testing.T) {
 	seedDerivingServer(t, resolver, "fs", "root")
 	rec := newSpecRecorder(map[string]*fakemcp.Script{"fs": fakemcp.Minimal("echo")})
 
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     rec.dial,
@@ -170,7 +170,7 @@ func TestDerivedInstanceCapFallsBackToBase(t *testing.T) {
 	seedDerivingServer(t, resolver, "fs", "root")
 	rec := newSpecRecorder(map[string]*fakemcp.Script{"fs": fakemcp.Minimal("echo")})
 
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID:    "test-client",
 		Resolver:    resolver,
 		Dial:        rec.dial,
@@ -221,7 +221,7 @@ func TestDerivedInstanceIdleReclaim(t *testing.T) {
 		defer clockMu.Unlock()
 		return clock
 	}
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     rec.dial,
@@ -268,7 +268,7 @@ func TestNonDerivingServerIsUnchanged(t *testing.T) {
 	seedRegistry(t, resolver, "fake")
 	rec := newSpecRecorder(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")})
 
-	g, c, _ := startGateway(t, Config{ClientID: "test-client", Resolver: resolver, Dial: rec.dial})
+	g, c := startGateway(t, Config{ClientID: "test-client", Resolver: resolver, Dial: rec.dial})
 	c.answerRoots = true
 	c.roots = []mcp.Root{{URI: "file:///w/app"}}
 	c.initialize(mcp.ProtocolVersion, mcp.ClientCapabilities{Roots: &mcp.RootsCapability{}})
@@ -309,7 +309,7 @@ func TestDeriveKeyWithoutRootIsBase(t *testing.T) {
 	seedDerivingServer(t, resolver, "fs", "root")
 	rec := newSpecRecorder(map[string]*fakemcp.Script{"fs": fakemcp.Minimal("echo")})
 
-	g, c, _ := startGateway(t, Config{ClientID: "test-client", Resolver: resolver, Dial: rec.dial})
+	g, c := startGateway(t, Config{ClientID: "test-client", Resolver: resolver, Dial: rec.dial})
 	// No roots capability: the client is never asked, so there is no root.
 	c.initialize(mcp.ProtocolVersion, mcp.ClientCapabilities{})
 	waitForTools(t, c, "fs__echo")

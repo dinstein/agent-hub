@@ -52,7 +52,7 @@ func TestSkillsOverMCPOffByDefault(t *testing.T) {
 	seedRegistry(t, resolver, "fake")
 	exposed := seedSkill(t, resolver, "pdf", "Use pdftotext.")
 
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -81,7 +81,7 @@ func TestSkillsOverMCPExposesAndServes(t *testing.T) {
 	ext := externalRegistry(t, resolver)
 	setGovernance(t, ext, func(g *registry.GovernanceDoc) { g.SkillsOverMCP = true })
 
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "test-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -131,7 +131,7 @@ func TestSkillsFaceIsAScopeSubject(t *testing.T) {
 	ext := externalRegistry(t, resolver)
 	setGovernance(t, ext, func(g *registry.GovernanceDoc) { g.SkillsOverMCP = true })
 
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "narrowed",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),

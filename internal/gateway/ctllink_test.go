@@ -111,7 +111,7 @@ func TestCtlLinkRegisters(t *testing.T) {
 	h, _ := startCtlServer(t, socket)
 
 	seedRegistry(t, resolver, "fake")
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "cursor",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -143,7 +143,7 @@ func TestCtlLinkDaemonKillInjection(t *testing.T) {
 	_, kill := startCtlServer(t, socket)
 
 	seedRegistry(t, resolver, "fake")
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID:  "cursor",
 		Resolver:  resolver,
 		Dial:      scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -191,7 +191,7 @@ func TestCtlLinkAbsentDaemonIsHarmless(t *testing.T) {
 	t.Parallel()
 	resolver, _ := linkResolver(t, t.TempDir())
 	seedRegistry(t, resolver, "fake")
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID:  "cursor",
 		Resolver:  resolver,
 		Dial:      scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),

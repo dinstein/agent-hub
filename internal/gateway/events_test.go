@@ -53,7 +53,7 @@ func TestGatewayRecordsServerLifecycle(t *testing.T) {
 	t.Parallel()
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "events-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -101,7 +101,7 @@ func TestEventsSwitchOffWritesNothing(t *testing.T) {
 		g.Events = &off
 	})
 
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "events-off",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),

@@ -90,7 +90,7 @@ func searchFindsSecretPeek(t *testing.T, c *testClient) bool {
 func TestScopeFailsClosedWhenRegistryUnavailable(t *testing.T) {
 	t.Run("restricted token cannot see the cached catalog", func(t *testing.T) {
 		resolver := brokenRegistryResolver(t)
-		_, c, _ := startGateway(t, Config{
+		_, c := startGateway(t, Config{
 			ClientID: "pinned-token",
 			Resolver: resolver,
 			ScopeLayers: func() []scope.ScopeLayer {
@@ -109,7 +109,7 @@ func TestScopeFailsClosedWhenRegistryUnavailable(t *testing.T) {
 
 	t.Run("uncredentialed session keeps the full-cache baseline", func(t *testing.T) {
 		resolver := brokenRegistryResolver(t)
-		_, c, _ := startGateway(t, Config{
+		_, c := startGateway(t, Config{
 			ClientID: "local-stdio",
 			Resolver: resolver,
 			// No ScopeLayers: the pre-M1 baseline must be unchanged, so the fix

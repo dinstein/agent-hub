@@ -60,12 +60,11 @@ func hasCheck(r DoctorReport, name string) bool {
 // read (or, on macOS, prompt for) the developer's real client
 // configurations. Every doctor test uses it: a diagnostic that touches the
 // user's home from a unit test is a bug in the test, not a feature.
-func isolateHome(t *testing.T) string {
+func isolateHome(t *testing.T) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	return home
 }
 
 func TestDoctorFreshEnvironment(t *testing.T) {

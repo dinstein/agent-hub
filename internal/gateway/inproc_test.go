@@ -80,7 +80,7 @@ func TestInProcGateCountParity(t *testing.T) {
 
 	stdioResolver := testResolver(t.TempDir())
 	seedRegistry(t, stdioResolver, "fake")
-	stdioGW, c, _ := startGateway(t, Config{
+	stdioGW, c := startGateway(t, Config{
 		ClientID: "stdio-client",
 		Resolver: stdioResolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),

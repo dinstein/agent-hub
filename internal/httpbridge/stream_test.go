@@ -60,7 +60,7 @@ func (s *testSub) Close() { s.once.Do(func() { close(s.closed) }) }
 
 // openStream mints a session, then opens the GET notification stream on it.
 // It returns the response and a reader positioned at the first event.
-func openStream(t *testing.T, h *harness, bearer string) (*http.Response, *bufio.Reader, string) {
+func openStream(t *testing.T, h *harness, bearer string) (*http.Response, *bufio.Reader) {
 	t.Helper()
 	initRes := h.post(t, bearer, "", initFrame)
 	if initRes.StatusCode != http.StatusOK {
@@ -83,7 +83,7 @@ func openStream(t *testing.T, h *harness, bearer string) (*http.Response, *bufio
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = res.Body.Close() })
-	return res, bufio.NewReader(res.Body), session
+	return res, bufio.NewReader(res.Body)
 }
 
 // readEvent reads one SSE `message` event's data line, skipping comments
@@ -132,7 +132,7 @@ func TestGetOpensTheNotificationStream(t *testing.T) {
 	}
 	h := newHarness(t, &httpbridge.Authenticator{Tokens: store}, httpbridge.Options{Dispatcher: disp})
 
-	res, br, _ := openStream(t, h, value)
+	res, br := openStream(t, h, value)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("stream status = %d, want 200", res.StatusCode)
 	}
@@ -282,7 +282,7 @@ func TestStreamClosesWhenTheSubscriptionEnds(t *testing.T) {
 	}
 	h := newHarness(t, &httpbridge.Authenticator{Tokens: store}, httpbridge.Options{Dispatcher: disp})
 
-	_, br, _ := openStream(t, h, value)
+	_, br := openStream(t, h, value)
 	sub.Close()
 
 	done := make(chan struct{})

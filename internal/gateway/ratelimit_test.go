@@ -67,7 +67,7 @@ func TestRateLimitRejectsCallsOverQuota(t *testing.T) {
 	// happen while the test runs.
 	seedRateLimits(t, resolver, registry.RateLimitRule{Server: "fake", Limit: 2, Window: "1h"})
 
-	_, c, _ := startGateway(t, Config{
+	_, c := startGateway(t, Config{
 		ClientID: "quota-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -123,7 +123,7 @@ func TestWithoutRateLimitsNothingChanges(t *testing.T) {
 	resolver := testResolver(dataDir)
 	seedRegistry(t, resolver, "fake")
 
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "unlimited-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -168,7 +168,7 @@ func TestRateLimitCountersAreSharedAcrossGateways(t *testing.T) {
 
 	grants := func(clientID string, attempts int) int {
 		t.Helper()
-		_, c, _ := startGateway(t, Config{
+		_, c := startGateway(t, Config{
 			ClientID: clientID,
 			Resolver: resolver,
 			Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),
@@ -201,7 +201,7 @@ func TestRateLimitHotReload(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	seedRegistry(t, resolver, "fake")
 
-	g, c, _ := startGateway(t, Config{
+	g, c := startGateway(t, Config{
 		ClientID: "reload-client",
 		Resolver: resolver,
 		Dial:     scriptedDial(map[string]*fakemcp.Script{"fake": fakemcp.Minimal("echo")}),

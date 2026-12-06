@@ -60,11 +60,10 @@ func freeLoopbackAddr(t *testing.T) string {
 // startHTTPDaemon starts a headless daemon serving the data plane on a fresh
 // loopback port and returns the MCP endpoint URL. The daemon is killed on
 // cleanup whether or not the test got as far as using it.
-func startHTTPDaemon(t *testing.T, dataDir, socket string, env []string, extra ...string) string {
+func startHTTPDaemon(t *testing.T, dataDir, socket string, env []string) string {
 	t.Helper()
 	addr := freeLoopbackAddr(t)
-	args := append([]string{"daemon", "start", "--headless", "--http-addr", addr}, extra...)
-	runAgenthubEnv(t, env, "", args...)
+	runAgenthubEnv(t, env, "", "daemon", "start", "--headless", "--http-addr", addr)
 	h := &daemonEnv{dataDir: dataDir, socket: socket, env: env}
 	t.Cleanup(func() { h.killDaemon(t) })
 	return "http://" + addr + httpMCPPath

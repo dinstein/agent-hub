@@ -22,7 +22,7 @@ type catalogListBody struct {
 }
 
 func TestCatalogListAndSearch(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 
 	all := doAdmin(t, env.sock, http.MethodGet, "/v1/catalog", nil)
 	if all.status != http.StatusOK {
@@ -69,7 +69,7 @@ func TestCatalogListAndSearch(t *testing.T) {
 }
 
 func TestCatalogGet(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 
 	got := doAdmin(t, env.sock, http.MethodGet, "/v1/catalog/filesystem", nil)
 	var entry struct {
@@ -102,7 +102,7 @@ type catalogAddBody struct {
 // The one-click path: no body at all, and the server lands in the registry
 // under its catalog id.
 func TestCatalogAddOneClick(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 
 	res := doAdmin(t, env.sock, http.MethodPost, "/v1/catalog/playwright/add", nil)
 	if res.status != http.StatusOK {
@@ -128,7 +128,7 @@ func TestCatalogAddOneClick(t *testing.T) {
 // The configuring path: parameters are substituted, the name may be
 // overridden, and the credential still to be stored comes back as a command.
 func TestCatalogAddWithParamsAndRename(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 
 	res := doAdmin(t, env.sock, http.MethodPost, "/v1/catalog/filesystem/add", map[string]any{
 		"name":   "work-files",
@@ -174,7 +174,7 @@ func TestCatalogAddWithParamsAndRename(t *testing.T) {
 
 // An OAuth entry is still one-click; the login is the next step, named.
 func TestCatalogAddOAuthEntryReportsTheLogin(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	res := doAdmin(t, env.sock, http.MethodPost, "/v1/catalog/sentry/add", nil)
 	var added catalogAddBody
 	res.decode(t, &added)
@@ -189,7 +189,7 @@ func TestCatalogAddOAuthEntryReportsTheLogin(t *testing.T) {
 // Incomplete parameters are refused BEFORE the registry is opened, with the
 // missing names and the declared ones both in the answer.
 func TestCatalogAddRefusesIncompleteParameters(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 
 	res := doAdmin(t, env.sock, http.MethodPost, "/v1/catalog/filesystem/add", nil)
 	res.wantErr(t, http.StatusBadRequest, CodeBadRequest)
@@ -213,7 +213,7 @@ func TestCatalogAddRefusesIncompleteParameters(t *testing.T) {
 }
 
 func TestCatalogAddFailureModes(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 
 	// Unknown catalog id: the uniform 404.
 	doAdmin(t, env.sock, http.MethodPost, "/v1/catalog/nope/add", nil).
@@ -250,7 +250,7 @@ func TestCatalogAddFailureModes(t *testing.T) {
 // Every curated entry must survive the SAME write path a hand-typed one
 // takes — no shortcut through confops validation.
 func TestEveryCuratedEntryCanBeAdded(t *testing.T) {
-	env, _, _ := adminServer(t, nil)
+	env := adminServer(t)
 	for _, e := range catalog.List() {
 		params := map[string]string{}
 		for _, p := range e.Params {

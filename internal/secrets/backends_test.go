@@ -9,14 +9,13 @@ import (
 // backendTestChain builds a chain whose keyring is a fake and whose enc file
 // is active under an explicit key, so BOTH persistent backends are available
 // in-process and a migration between them is a real round trip.
-func backendTestChain(t *testing.T, env map[string]string) (*Chain, *fakeBackend) {
+func backendTestChain(t *testing.T, env map[string]string) *Chain {
 	t.Helper()
-	fake := newFakeBackend(nil)
 	return NewChain(ChainConfig{
 		Dir:       t.TempDir(),
-		Keyring:   fake,
+		Keyring:   newFakeBackend(nil),
 		LookupEnv: func(k string) (string, bool) { v, ok := env[k]; return v, ok },
-	}), fake
+	})
 }
 
 // TestBackendMigrateRoundTrip is the property the whole feature exists for:
@@ -24,7 +23,7 @@ func backendTestChain(t *testing.T, env map[string]string) (*Chain, *fakeBackend
 // removed from the picture entirely.
 func TestBackendMigrateRoundTrip(t *testing.T) {
 	ctx := context.Background()
-	chain, _ := backendTestChain(t, map[string]string{EnvEncKey: "pass"})
+	chain := backendTestChain(t, map[string]string{EnvEncKey: "pass"})
 
 	kr, err := chain.Backend(ctx, BackendKeyring)
 	if err != nil {
@@ -62,7 +61,7 @@ func TestBackendMigrateRoundTrip(t *testing.T) {
 // survive. A duplicated credential is recoverable; a dropped one is not.
 func TestBackendMigrateKeepsBothOnVerifyFailure(t *testing.T) {
 	ctx := context.Background()
-	chain, _ := backendTestChain(t, map[string]string{EnvEncKey: "pass"})
+	chain := backendTestChain(t, map[string]string{EnvEncKey: "pass"})
 	kr, err := chain.Backend(ctx, BackendKeyring)
 	if err != nil {
 		t.Fatalf("keyring backend: %v", err)
@@ -103,7 +102,7 @@ func TestBackendIgnoresEnvironmentLevels(t *testing.T) {
 		EnvEncKey:        "pass",
 		EnvName(ref.Key): "value-from-the-environment",
 	}
-	chain, _ := backendTestChain(t, env)
+	chain := backendTestChain(t, env)
 
 	// The chain resolves it: level 1 hit.
 	if v, ok, err := chain.Get(ctx, ref); err != nil || !ok || v != "value-from-the-environment" {
@@ -127,7 +126,7 @@ func TestBackendIgnoresEnvironmentLevels(t *testing.T) {
 // than fail partway through a migration.
 func TestBackendEncFileUnavailableWithoutKey(t *testing.T) {
 	ctx := context.Background()
-	chain, _ := backendTestChain(t, nil) // no AGENTHUB_SECRET_KEY, no dev key file
+	chain := backendTestChain(t, nil) // no AGENTHUB_SECRET_KEY, no dev key file
 	st, err := chain.Backend(ctx, BackendEncFile)
 	if !errors.Is(err, ErrBackendUnavailable) {
 		t.Fatalf("Backend(enc-file) err = %v, want ErrBackendUnavailable", err)
@@ -142,7 +141,7 @@ func TestBackendEncFileUnavailableWithoutKey(t *testing.T) {
 // any LATER migration — it would be stranded in a backend nothing lists.
 func TestBackendKeyringMaintainsKeyRegistry(t *testing.T) {
 	ctx := context.Background()
-	chain, _ := backendTestChain(t, nil)
+	chain := backendTestChain(t, nil)
 	kr, err := chain.Backend(ctx, BackendKeyring)
 	if err != nil {
 		t.Fatalf("keyring backend: %v", err)
@@ -171,7 +170,7 @@ func TestBackendKeyringMaintainsKeyRegistry(t *testing.T) {
 // surface, so an unrecognized one must be an error rather than a silent
 // fallback to some default backend.
 func TestBackendUnknownKindRejected(t *testing.T) {
-	chain, _ := backendTestChain(t, nil)
+	chain := backendTestChain(t, nil)
 	if _, err := chain.Backend(context.Background(), BackendKind("env")); err == nil {
 		t.Error("Backend(\"env\") succeeded; environment levels are input, not storage")
 	}

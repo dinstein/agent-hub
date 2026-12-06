@@ -45,7 +45,7 @@ func seedEntry(t *testing.T, resolver *platform.Resolver, id string, entry regis
 // registry, without running it.
 func specsOf(t *testing.T, resolver *platform.Resolver) []downstream.Spec {
 	t.Helper()
-	g, _, _ := startGateway(t, Config{ClientID: "spec-test", Resolver: resolver})
+	g, _ := startGateway(t, Config{ClientID: "spec-test", Resolver: resolver})
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.specs
@@ -60,7 +60,7 @@ func specsOf(t *testing.T, resolver *platform.Resolver) []downstream.Spec {
 
 func TestGatewayAttachesACredentialSourceToHTTPDownstreams(t *testing.T) {
 	resolver := testResolver(t.TempDir())
-	g, _, _ := startGateway(t, Config{ClientID: "auth-test", Resolver: resolver,
+	g, _ := startGateway(t, Config{ClientID: "auth-test", Resolver: resolver,
 		Auth: func(serverID, scopeName string, _ bool) downstream.TokenSource {
 			return downstream.NewScopedVaultTokenSource(serverID, scopeName, nil, nil)
 		}})
@@ -78,7 +78,7 @@ func TestGatewayAttachesACredentialSourceToHTTPDownstreams(t *testing.T) {
 // path to the same vault entry.
 func TestStdioDownstreamsGetNoBearer(t *testing.T) {
 	resolver := testResolver(t.TempDir())
-	g, _, _ := startGateway(t, Config{ClientID: "auth-test", Resolver: resolver,
+	g, _ := startGateway(t, Config{ClientID: "auth-test", Resolver: resolver,
 		Auth: func(serverID, scopeName string, _ bool) downstream.TokenSource {
 			return downstream.NewScopedVaultTokenSource(serverID, scopeName, nil, nil)
 		}})
@@ -99,7 +99,7 @@ func TestStdioDownstreamsGetNoBearer(t *testing.T) {
 func TestDerivedInstanceCarriesItsOwnVaultScope(t *testing.T) {
 	resolver := testResolver(t.TempDir())
 	var got []string
-	g, _, _ := startGateway(t, Config{ClientID: "auth-test", Resolver: resolver,
+	g, _ := startGateway(t, Config{ClientID: "auth-test", Resolver: resolver,
 		Auth: func(serverID, scopeName string, _ bool) downstream.TokenSource {
 			got = append(got, serverID+"/"+scopeName)
 			return nil
