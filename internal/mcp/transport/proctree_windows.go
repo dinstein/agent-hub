@@ -123,4 +123,9 @@ func (j jobObject) kill() error {
 	return nil
 }
 
+// sweep does nothing here: the job handle, not a pid, names the tree, so
+// there is no reuse to race, and release terminates what is left when it
+// closes the handle.
+func (jobObject) sweep() {}
+
 func (j jobObject) release() { _ = syscall.CloseHandle(j.h) }

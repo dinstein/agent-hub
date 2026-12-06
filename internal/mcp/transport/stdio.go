@@ -40,9 +40,10 @@ const reapGrace = 1 * time.Second
 // indefinitely. Past it exec closes the pipe and Wait returns.
 const waitDelay = stderrDrainGrace
 
-// closeBound is the longest Close can block for any child: every wait in the
-// shutdown sequence below has a deadline, and after the last one only the
-// reap of an already-killed process is left.
+// closeBound is the longest Close can block for a host stdio child: every
+// wait in the shutdown sequence below has a deadline, and after the last one
+// only the reap of an already-killed process is left. The docker spawner
+// adds its container removal after the reap; dockerCloseBound is its bound.
 const closeBound = killGrace + termGrace + reapGrace + waitDelay
 
 // StdioConfig describes the child process for a stdio transport. This
@@ -98,7 +99,9 @@ type StdioConfig struct {
 // fails with ClassUnavailable. Close closes stdin, waits killGrace for a
 // voluntary exit, then signals the child's whole process tree (SIGTERM,
 // termGrace, SIGKILL); the process is always reaped and Close returns
-// within closeBound.
+// within closeBound (dockerCloseBound for a docker child). Whatever is left
+// of the tree once the child exits is killed before it is reaped, so a
+// descendant that let go of stdout does not outlive the server either.
 func SpawnStdio(cfg StdioConfig) (Transport, error) {
 	if cfg.Docker != nil {
 		return SpawnDocker(cfg)
@@ -260,6 +263,7 @@ func launch(cmd *exec.Cmd, what string, logger *slog.Logger, diagnose func(strin
 
 	go func() {
 		<-c.readDone
+		tree.sweep() // before the reap: see processGroup
 		_ = cmd.Wait()
 		close(procDone)
 	}()
@@ -318,6 +322,9 @@ type procTree interface {
 	terminate() error
 	// kill ends the tree unconditionally.
 	kill() error
+	// sweep runs between stdout EOF and the reap: it ends whatever is
+	// left of the tree once the direct child has exited. It must not reap.
+	sweep()
 	// release frees what the tree holds once the child has been reaped.
 	release()
 }
@@ -331,4 +338,5 @@ type directChild struct{ p *os.Process }
 
 func (directChild) terminate() error { return errNoPoliteStop }
 func (d directChild) kill() error    { return d.p.Kill() }
+func (directChild) sweep()           {}
 func (directChild) release()         {}

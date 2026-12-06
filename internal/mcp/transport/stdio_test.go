@@ -148,6 +148,7 @@ type stuckTree struct{ terms, kills int }
 
 func (s *stuckTree) terminate() error { s.terms++; return nil }
 func (s *stuckTree) kill() error      { s.kills++; return nil }
+func (*stuckTree) sweep()             {}
 func (*stuckTree) release()           {}
 
 // closerFunc adapts a func to io.Closer.
@@ -197,4 +198,5 @@ type killTree func() error
 
 func (killTree) terminate() error { return errNoPoliteStop }
 func (k killTree) kill() error    { return k() }
+func (killTree) sweep()           {}
 func (killTree) release()         {}
