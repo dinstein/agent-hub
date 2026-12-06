@@ -177,38 +177,12 @@ The original tool call returns its authorization failure. After the operator app
 grant, the caller may issue that tool call again. If the provider reports a partial grant, the login
 identifies the missing scope and keeps the existing credential.
 
-### 3. ~~PKCE fails open when metadata is missing~~ — closed, and how
+### 3. Some providers publish no resource metadata at all
 
-`SupportsS256` accepted an absent `code_challenge_methods_supported`, against both revisions:
-
-> If `code_challenge_methods_supported` is absent, the authorization server does not
-> support PKCE and MCP clients **MUST** refuse to proceed.
-
-It was recorded here as a *deliberately retained deviation*, because failing closed "would lock out a
-set of existing providers". **That claim was never true, and it is worth knowing how it survived.**
-It was written once, at the initial public release, into two places at once — a code comment and this
-entry — and thereafter each read as corroboration of the other. It named no provider, shipped no
-fixture, and linked no issue.
-
-Measured: every OAuth provider in this repository's own seed catalog, reached through the full
-RFC 9728 → RFC 8414 chain to the authorization server's metadata document. **Zero omitted the
-field.** Failing closed locks out nobody it was said to protect, and the check is reproducible from
-the catalog alone.
-
-Absent is now a refusal. Synthesized metadata is not: when no document exists, `DefaultEndpoints`
-invents one and marks it `DiscoveryDefaults`, and nothing there omitted anything — proceeding
-against a provider that publishes no metadata is the `AllowDefaultEndpoints` decision, taken
-earlier.
-
-**The same measurement found the risk that is real**, and it is not this one: several providers list
-`plain` *before* `S256`, so a client selecting element zero selects `plain`. This package has always
-used membership rather than an index, and `AuthorizeURL` refuses to build a URL for any method but
-S256 — three layers, and `TestSupportsS256` now pins the middle one.
-
-It also found a gap worth its own investigation: **some providers publish no `resource_metadata` in
-their challenge and no PRM at the default locations at all.** A conformant client's discovery breaks
-there long before PKCE is reached. Whether `fetchResourceOriginMetadata` rescues them is untested —
-that hop probes the RS origin for *AS* metadata, which the measurement did not cover.
+They name no `resource_metadata` in their challenge and serve no PRM at the default locations, so a
+conformant client's discovery breaks there long before PKCE is reached. Whether
+`fetchResourceOriginMetadata` rescues them is untested: that hop probes the resource server's origin
+for *authorization server* metadata, which is a different document.
 
 ### 4. Only the first of multiple `authorization_servers` is used
 
@@ -216,41 +190,6 @@ RFC 9728 §7.6 says selection is the client's responsibility. Our policy is "tak
 grounds that it limits a malicious RS's lateral probing surface. Deployments listing more than one
 are rare in the wild; if you hit one where the first is unavailable and a later one works, the only
 option today is specifying `--issuer` by hand.
-
-### 5. ~~A loopback provider can be logged into, and can never be refreshed~~ — closed, and how
-
-**Signing in and staying signed in disagreed about the same server.** `auth login --allow-local`
-reaches a loopback authorization server, and `server add --local` records that judgement permanently
-as `provenance=local`, which both login paths honour — `internal/cli/auth.go` ORs it into
-`AllowLoopback`, `internal/ctlapi/nonreglogin.go` derives it outright. **No renewal path had an
-equivalent**, so the screen refused the renewal *before making a request*, for both gateway renewers
-and the daemon's. A self-hosted OAuth MCP server worked after login and stopped the moment its token
-expired, permanently, with one `WARN access token refresh failed … insecure transport` line to say so.
-
-The mismatch was never about the trade — `--local` is exactly the operator saying "this endpoint is
-not an SSRF probe" — but about SHAPE: the carve-out lived on a `Client` built once per process, while
-provenance is per server. `CoordinatorConfig.AllowLoopback func(serverID) bool` moves the question to
-where the answer is, and `Client.WithLoopback` derives the permissive client from the configured one
-so the timeout, user agent and transport cannot silently diverge. The two renewers answer it from the
-same declaration the dialer uses:
-
-| Caller | Source of the answer |
-|---|---|
-| `internal/daemon/oauth.go` | the registry snapshot, re-read per refresh, so `server add --local` needs no restart |
-| `internal/gateway/auth.go` | `downstream.Spec.AllowsLoopback()`, recorded as each server's token source is built — the coordinator is shared and can only be asked by id |
-| `internal/cli/vault.go` | unchanged: it already built one client per invocation from the entry |
-
-**Failure direction: fail-closed, at every layer.** A nil hook, a server absent from the snapshot, a
-server no source was ever built for — none of them get the carve-out, and RFC1918, CGNAT and
-link-local stay blocked for everyone, exactly as `downstream`'s dialer treats them.
-
-Closing it also **unbounded this repository's e2e coverage**, which is how the gap was found: the only
-authorization server a test may run is on loopback, so before this **no end-to-end test could
-demonstrate a successful refresh**. `test/e2e/oauthrefresh_test.go` now demonstrates one, and the
-refusal is pinned next to the code that decides it
-(`internal/oauthflow`, `TestCoordinatorRefusesALoopbackTokenEndpoint`), which is where both directions
-can be shown against one authorization server — the way to prove that what changed is the decision
-and not the address.
 
 ## Credential lifecycle
 
@@ -276,27 +215,14 @@ additive and does not disturb the state-before-token write ordering.
 (`internal/cli/auth.go` sets `FixedCallbackPort` from the stored value). If something else holds that
 port, `listenLoopback` fails the bind — correctly, and never by quietly binding a different one — and
 the login ends there. **It ends there on every retry**, because nothing discards the registration that
-pinned the port. `Store.ClearClientRegistration` is exactly that operation and has **no caller**; two
-comments described the discard in the present tense, and this file was cited for a rule it no longer
-carried. Both now say what happens instead. Closing it is a behaviour change to `auth login` — one
-bind failure has to be told apart from every other, and a re-registration is a request to the provider
-— so it belongs on a branch of its own rather than in a tidy.
+pinned the port. `Store.ClearClientRegistration` is exactly that operation and has **no caller**.
+Closing it is a behaviour change to `auth login` — one bind failure has to be told apart from every
+other, and a re-registration is a request to the provider.
 
-**~~Gap: `/v1/auth` cannot report a refused grant, and says the opposite~~ — closed, and how.**
-`api.AuthStateRevoked` is published, and `api/auth.go` states in as many words that
-`HasRefreshToken` is reported **false** alongside it, "the bytes may still be there, but no
-unattended repair is". `ctlapi.Server.authStatusOf` had neither half: no `revoked` arm, and
-`HasRefreshToken` spelled `st.RefreshToken != ""`. So one server answered two ways depending on
-which face you asked — `agenthub auth status` read `revoked` while `GET /v1/auth` read `authorized`
-with `has_refresh_token: true` — and a graphical frontend, which has only that face, offered the
-refresh the recorded refusal exists to stop.
-
-**What let it happen is the shape, not the omission.** The lifecycle decision lived in
-`internal/cli`, which `internal/ctlapi` cannot import, so folding the CLI's two copies together was
-invisible from the third surface. It is now `ctlapi.OAuthLifecycleOf`, which `internal/cli` already
-imports, and it carries `HasRefreshToken` as a field of its result — the term was previously
-re-spelled beside each caller's other fields, which is how one caller came to spell it without
-`GrantRevoked()`. All three read one answer, and there is no longer a spelling to get wrong.
+**One function decides the lifecycle.** `ctlapi.OAuthLifecycleOf` returns the state, the reason and
+`HasRefreshToken` together, and `agenthub auth status`, `server ls` and `GET /v1/auth` all read it.
+A recorded refusal therefore reads `revoked` with `HasRefreshToken: false` on every face, and no
+frontend offers a refresh that can only fail.
 
 Deletion paths:
 
@@ -327,10 +253,9 @@ missed, and those are exactly the fuel for the same-name resurrection path above
 
 **The one case that cannot be purged warns instead.** `secret set` writes to `secrets.enc` whenever
 `AGENTHUB_SECRET_KEY` is set, but `List` can only see that file when the same key is present in the
-process. Removing a server from a shell without it therefore enumerates nothing, deletes nothing,
-and — until `secrets.Chain.HasUnreadableEnc` existed — reported a clean purge over a surviving
-refresh token. The predicate separates "nothing is stored" from "something may be stored that I
-cannot see", and answers TRUE on any doubt: a spurious warning costs nothing next to a silently
+process. Removing a server from a shell without it therefore enumerates nothing and deletes
+nothing. `secrets.Chain.HasUnreadableEnc` separates "nothing is stored" from "something may be stored
+that I cannot see", and answers TRUE on any doubt: a spurious warning costs nothing next to a silently
 retained credential.
 
 ### When the grant itself is refused
@@ -398,10 +323,8 @@ The exception is a **recorded refusal**, and it is the one case where this machi
 about whether a credential works, because the provider said so once. `server ls` then reads
 `oauth:revoked`, `auth status` reports `revoked` with the provider's own words, and both route to
 `login`: `HasRefreshToken` means "stored AND usable" everywhere it is produced, so nothing offers a
-renewal that can only fail. That is now a property of one function rather than of three call sites
-agreeing — `ctlapi.OAuthLifecycleOf` decides the state, the reason and the flag together, and the
-sentence was untrue for the whole of `GET /v1/auth` while they were separate (see "Credential
-lifecycle" above). `auth refresh --force` is the way back for a provider that has since been put
+renewal that can only fail — `ctlapi.OAuthLifecycleOf` decides the state, the reason and the flag
+together (see "Credential lifecycle" above). `auth refresh --force` is the way back for a provider that has since been put
 right — it clears the mark and asks once, and a second refusal is recorded like the first.
 
 **"Gateway" here does not mean "stdio gateway".** The daemon's HTTP data plane assembles one gateway
@@ -432,9 +355,30 @@ a hand-pasted token has nothing to renew.
 answers `initialize`, `tools/list` *and* `tools/call` with `200` for an expired bearer, returning
 `isError: true` and the text `Invalid token` inside an ordinary tool result; it answers `401` only
 when the `Authorization` header is missing entirely. Against such a server the passive path can never
-fire, and before the proactive one existed the credential stayed dead until the client was restarted
-— while `agenthub auth refresh` on the same vault succeeded. The gateway decides from its own vault
+fire, and without the proactive one the credential would stay dead until the client restarted, while
+`agenthub auth refresh` on the same vault succeeds. The gateway decides from its own vault
 because the gate chain does not inspect call results.
+
+**A loopback provider refreshes the way it logs in.** `server add --local` records
+`provenance=local`, and both login paths honour it. The renewers answer the same question from that
+declaration, by two mechanisms:
+
+| Caller | Mechanism | Source of the answer |
+|---|---|---|
+| `internal/daemon/oauth.go` | `CoordinatorConfig.AllowLoopback(serverID)` | the registry snapshot, re-read per refresh, so `server add --local` needs no restart |
+| `internal/gateway/auth.go` | `CoordinatorConfig.AllowLoopback(serverID)` | `downstream.Spec.AllowsLoopback()`, recorded as each server's token source is built — the coordinator is shared and can only be asked by id |
+| `agenthub auth refresh` (`internal/cli/vault.go`) | `oauthflow.Config.AllowLoopback` on the client it builds; the coordinator hook stays unset | `serverIsLocal` (`internal/cli/auth.go`): the entry's provenance, read once per invocation. A server no longer in the registry gets the strict default |
+
+The daemon and gateway share one coordinator across servers, so they ask per server, and
+`Client.WithLoopback` derives the permissive client from the configured one so its timeout, user
+agent and transport cannot diverge. The CLI builds one client for one server per invocation, so the
+setting on that client is the whole answer.
+
+Failure direction: fail-closed. For the daemon and gateway, a nil hook, a server absent from the
+snapshot, or a server no source was built for gets no carve-out; for the CLI, anything but a
+registry entry with `provenance=local` does. RFC1918, CGNAT and link-local stay blocked for everyone,
+as `downstream`'s dialer treats them. `test/e2e/oauthrefresh_test.go` demonstrates a refresh end to
+end; `TestCoordinatorRefusesALoopbackTokenEndpoint` pins the refusal.
 
 Refresher and gateway log the same four messages, and every record carries
 `trigger=expiry` (a proactive refresher) or `trigger=rejection` (a downstream 401/403) to say which
@@ -482,15 +426,21 @@ recorded nowhere at all.
 - **A callback is state-checked before anything else, error responses included.** RFC 6749 §4.1.2.1
   obliges an AS to echo `state` on an error response exactly as on a success, so a callback failing
   that check is not this flow's outcome whichever member it carries. Checking the error branch first
-  — which both handlers used to do — meant nothing had to be guessed: anything reaching the loopback
-  port during the flow could end a pending login and choose the text explaining why, since
-  `TokenError.Error()` puts `error_description` in the terminal and the event log.
+  would let anything reaching the loopback port during the flow end a pending login and choose the
+  text explaining why, since `TokenError.Error()` puts `error_description` in the terminal and the
+  event log.
 - **RFC 9207 applies to a failed callback too.** On an issuer mismatch a client MUST NOT act on or
   display `error` / `error_description` / `error_uri`, so both handlers carry the `iss` out with the
   failure and `issThenCallback` validates it before the AS's error is surfaced. It fires only for a
   failure carrying an actual AS error response (`*TokenError` in the chain): a login that died with
   no browser, a refused endpoint or a deadline never received an `iss`, and validating one anyway
   replaces the real cause with a fabricated issuer mismatch.
+- **PKCE is S256 or nothing.** An absent `code_challenge_methods_supported` is a refusal, as both
+  spec revisions require. Synthesized metadata is not an omission: `DefaultEndpoints` marks it
+  `DiscoveryDefaults`, and proceeding against a provider with no metadata is the earlier
+  `AllowDefaultEndpoints` decision. Support is checked by membership, never by index — several
+  providers list `plain` before `S256` — and `AuthorizeURL` refuses any method but S256
+  (`TestSupportsS256`).
 - **Every URL obtained from the network goes through `checkURL`**, including the
   `resource_metadata` pointer in a 401 (it comes from an unauthenticated response, so it's an
   attacker-influenceable hint, not an instruction).
@@ -502,16 +452,16 @@ recorded nowhere at all.
   call `DefaultEndpoints`. Guessing `/authorize` on the RS's own origin would send the user's
   browser to a URL no provider ever declared. This one is nailed down by a mutation test
   (`TestDiscoverFromResourceOriginDoesNotSynthesize`).
-- **Closed on the canonical path: `validateIssuerMatch` refuses metadata that names another
-  issuer.** RFC 8414 §3.3 requires the declared `issuer` to match the identifier the well-known URL
-  was built from, and until it did, the check the callback performs afterwards meant nothing:
-  `validateIss` compares the response's `iss` against `md.Issuer`, so a host serving both the
-  document and the redirect was comparing itself to itself. The attack that closes is the narrow
+- **On the canonical path, `validateIssuerMatch` refuses metadata that names another issuer.**
+  RFC 8414 §3.3 requires the declared `issuer` to match the identifier the well-known URL was built
+  from; without it the callback check would mean nothing, because `validateIss` compares the
+  response's `iss` against `md.Issuer`, and a host serving both the document and the redirect would
+  be comparing itself to itself. The attack it closes is the narrow
   real one — a hostile resource server whose `authorization_servers[0]` names a host that then
   declares itself a trusted issuer. A mismatch is fatal rather than "try the next candidate": the
   remaining candidates are on the same host.
 
-  The comparison is **normalised, as this file argued before the check existed**: host lower-cased
+  The comparison is **normalised**: host lower-cased
   (DNS is case-insensitive, so it hands an attacker nothing), one trailing slash dropped, then
   scheme, host and path compared exactly. Exact equality would have turned ordinary provider
   sloppiness into logins that stop working. Scheme is deliberately not normalised — `http` where
