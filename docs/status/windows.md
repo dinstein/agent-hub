@@ -104,6 +104,17 @@ alternative to a hard stop is no stop at all, leaving a hub running with the app
 nothing on the machine that will ever end it. The Job Object that fixes `daemon stop` above fixes
 this too — one piece of work, and neither half is verifiable from here.
 
+### stdio downstream trees use a Job Object, and it has never run
+
+A Job Object is the right answer for one thing here: a stdio downstream's process tree, which must die
+with the transport. `internal/mcp/transport/proctree_windows.go` assigns each host stdio child to a job
+with `KILL_ON_JOB_CLOSE`, terminates the job when `Close` escalates, and closes the handle after the reap.
+The kernel closes it too if the gateway or daemon dies. The calls are bound from `kernel32` by hand
+because `internal/mcp` is standard-library only. Two limits are known. The job is attached after
+`Start`, so a descendant created in the child's first instants escapes it. Closing a synchronous pipe
+on Windows may not interrupt a pending read, so the read-end close that bounds `Close` on unix may not
+bound it here. Both are compiled and vetted only; neither has run on a machine.
+
 ### The client paths are filled in, and unconfirmed
 
 `internal/clients/table.go` now answers for Windows in every row. Two conventions, kept apart because

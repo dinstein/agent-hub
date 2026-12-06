@@ -220,7 +220,7 @@ func SpawnDocker(cfg StdioConfig) (Transport, error) {
 		removeContainer(bin, env, cid, dc.ContainerName)
 		cleanupCID()
 	}
-	return launch(cmd, bin+" run "+dc.Image, cfg.Logger, diagnoseDocker(dc.Image), cleanup)
+	return launch(cmd, bin+" run "+dc.Image, cfg.Logger, diagnoseDocker(dc.Image), cleanup, false)
 }
 
 // BuildDockerRunArgs renders the `docker run` argument vector. It is pure
