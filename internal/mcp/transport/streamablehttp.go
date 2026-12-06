@@ -716,8 +716,7 @@ func (t *streamableHTTP) startBackgroundStream(open func() (*http.Response, bool
 //
 // It gives up permanently when the opener says so, which is the whole 4xx
 // class minus 408/429, plus 501 and 410 — streamRefusedPermanently says why
-// the class and not a list. This comment used to name the six statuses that
-// predicate replaced, and so contradicted the code twenty lines below it.
+// the class and not a list.
 //
 // KNOWN GAP — this loop has no session-recovery path. If the peer expires
 // the session, the reopen carries a stale id (404, or 400 from a server that
@@ -734,9 +733,8 @@ func (t *streamableHTTP) startBackgroundStream(open func() (*http.Response, bool
 // patch: retrying a session-loss refusal reintroduces exactly the unbounded
 // five-second heartbeat streamRefusedPermanently was written to remove,
 // unless something bounds it — a retry budget, or a signal from the POST
-// path that a session exists again. What IS fixed here is the half that
-// costs nothing: the give-up line no longer blames the server for a session
-// this client lost.
+// path that a session exists again. The give-up line does not blame the
+// server for a session this client lost.
 func (t *streamableHTTP) streamLoop(open func() (*http.Response, bool, error)) {
 	attempt := 0
 	for {

@@ -160,8 +160,7 @@ type Options struct {
 	StateLockTimeout time.Duration
 	// ServerStateForgetters clear the out-of-registry stores keyed by server
 	// id when DELETE /v1/servers/{id} removes one. Today that is the cached
-	// tool list and nothing else; the integrity baselines and quarantine
-	// entries this once listed went with the removed governance surface.
+	// tool list and nothing else.
 	//
 	// They are INJECTED rather than opened here so this package keeps its
 	// distance from the concrete stores; the daemon assembles them next to

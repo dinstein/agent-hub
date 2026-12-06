@@ -186,9 +186,8 @@ func describeServers(list []string) string {
 
 // defaultProfileToken is what every listing calls the fallback a client with
 // no profile of its own follows. It is ONE token in `profile ls` and in
-// `client ls` on purpose: the two tables previously named the same thing
-// "(active)" and nothing at all, so a reader had no way to connect a client
-// row to anything the profile table showed. confops refuses to create a
+// `client ls` on purpose, so a reader can connect a client row to the
+// profile table. confops refuses to create a
 // profile whose name could shadow it.
 const defaultProfileToken = "(default)"
 

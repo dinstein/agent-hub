@@ -741,15 +741,9 @@ type namedEntry struct {
 // report success while the "oauth" block the user pasted is simply absent
 // (docs/subsystems/cli.md).
 //
-// This used to be a second reader — a struct with DisallowUnknownFields and a
-// literal "mcpServers" check — and it drifted from the first in every
-// direction the type system does not police. It modelled no "disabled" /
-// "enabled" key, so a Cline or Zed snippet was a hard error here and fine in
-// the GUI; it knew one wrapper key, so a VS Code {"mcp":{"servers":…}}
-// fragment failed with a per-entry complaint about a server named "mcp"; and
-// it read only "url", not the "serverUrl" / "httpUrl" spellings. The transport
-// table had already been shared for the same reason one drift earlier (see
-// catalog.TransportFromSpelling); this is the rest of it.
+// There is deliberately no second reader: a private copy drifts in every
+// direction the type system does not police — wrapper keys, "disabled" /
+// "enabled", the "serverUrl" / "httpUrl" spellings.
 // TestPasteRoutesAgreeOnWholeSnippets drives whole documents through both
 // routes and compares the entries, so a private copy of any of it fails there
 // rather than in somebody's paste.

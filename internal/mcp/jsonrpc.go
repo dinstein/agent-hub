@@ -62,12 +62,10 @@ const (
 // here" and "the specification's", and a positive code cannot be mistaken
 // for either.
 //
-// Both of these used to live in the legacy band, and one of them collided.
-// -32001 is what HeaderMismatch was called before 2026-07-28, and this
-// gateway still serves sessions of that generation — so a client old enough
-// to know the number read a quota rejection as a malformed header. That is
-// the failure the range rule exists to prevent, and it was not theoretical
-// here.
+// The legacy band is not safe in practice: -32001 was HeaderMismatch before
+// 2026-07-28, and this gateway still serves sessions of that generation, so
+// a client old enough to know the number would read a quota rejection as a
+// malformed header.
 //
 // IsAppErrorCode is the check; keep every code below inside it.
 const (

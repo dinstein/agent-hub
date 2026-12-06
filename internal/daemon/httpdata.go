@@ -62,9 +62,8 @@ type httpPlaneDeps struct {
 	// token's profile pin. nil = no pin can be resolved, which fails closed
 	// (see scopeLayers).
 	Registry *registry.Store
-	// THERE ARE DELIBERATELY NO CREDENTIAL FIELDS HERE, and the pair that
-	// used to be — a ${SECRET_x} resolver and an OAuth bearer factory, both
-	// built from the daemon's vault — must not come back.
+	// THERE ARE DELIBERATELY NO CREDENTIAL FIELDS HERE: no ${SECRET_x}
+	// resolver and no OAuth bearer factory built from the daemon's vault.
 	//
 	// gateway.newGateway builds its own vault chain exactly when it is handed
 	// neither, and only that chain wraps the bearer in the two optional faces
@@ -74,10 +73,10 @@ type httpPlaneDeps struct {
 	// refresh deadline (renew before expiry — the only one of the round
 	// tripper's four invalidation rules that fires against a downstream
 	// answering a dead token with 200 instead of 401). Supplying either field
-	// suppressed that chain and left a bare vault read in its place, so these
-	// gateways could recover only by being rejected: strictly weaker than the
-	// stdio ones they are meant to be identical to, and invisible, since the
-	// bearer was still attached and the vault still read.
+	// would suppress that chain and leave a bare vault read in its place, so
+	// these gateways could recover only by being rejected: strictly weaker than
+	// the stdio ones they are meant to be identical to, and invisible, since the
+	// bearer would still be attached and the vault still read.
 	//
 	// TestDataPlaneLeavesCredentialsToTheGateway keeps it that way; the long
 	// form is in docs/subsystems/controlplane.md under internal/httpbridge.

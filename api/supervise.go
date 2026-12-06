@@ -244,7 +244,7 @@ func (s *Supervised) stop(ctx context.Context) error {
 	// terminate() on Windows is a kill, so without this every quit of the
 	// application abandons whatever tool call was in flight. A daemon too old
 	// to serve the route answers 404, asked stays false, and the fallback
-	// below runs — which is what used to happen unconditionally.
+	// below runs.
 	asked := false
 	if s.Client != nil && s.cmd != nil && s.cmd.Process != nil {
 		actx, cancel := context.WithTimeout(ctx, stopAskTimeout)

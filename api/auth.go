@@ -158,22 +158,13 @@ func (l AuthLogin) Actionable() bool {
 // AuthService reports and maintains stored OAuth credentials, and runs the
 // interactive login that creates one.
 //
-// WHY THE INTERACTIVE LOGIN IS HERE. It was previously excluded on the
-// grounds that a loopback callback needs a local browser and a random port,
-// and that this would be "a second, easily-broken code path". Half of that
-// held up and half did not, and the half that did not is the expensive one:
-// with no login on this API, every graphical frontend's answer to a server
-// that needs authorizing was a modal telling the user to go and run a
-// terminal command — in an application whose entire purpose is that clients
-// do not handle credentials.
+// The login is here so a graphical frontend can authorize a server without
+// sending the user to a terminal. It is NOT a second code path: the daemon
+// drives the same oauthflow.Flow the CLI drives, wrapped in session
+// bookkeeping — start, poll, cancel — because the flow is too long to fit in
+// one request.
 //
-// What makes it affordable is that it is NOT a second code path. The daemon
-// drives the same oauthflow.Flow the CLI drives; what is new is session
-// bookkeeping — start, poll, cancel — around a flow that is too long to fit
-// in one request. The protocol keeps exactly one implementation.
-//
-// The genuinely new obligation is that the CALLER opens the browser. See
-// AuthLogin.
+// The CALLER opens the browser. See AuthLogin.
 type AuthService struct{ c *Client }
 
 // Status returns the authorization state of the named server, or of every

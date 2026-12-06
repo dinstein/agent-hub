@@ -197,12 +197,10 @@ export function clientsPage(): Page {
     renderPage();
   }
 
-  // supportedHint renders the line under the table. It used to read
-  // "Directly supported: <every id>", which named codex, continue and
-  // open-webui as directly handled while their own rows carried a "read-only"
-  // badge — and then told the reader that "anything else" needs wiring by
-  // hand, when two of the three listed do. The read-only ones are now named
-  // as such, from the same answer the badges come from.
+  // supportedHint renders the line under the table. Read-only clients are
+  // named as such, from the same answer the row badges come from, so the
+  // line cannot call a client directly supported while its row says
+  // read-only.
   function supportedHint(d: ClientDetectResult): Node {
     const indirect = d.indirect ?? [];
     const parts = [`Supported: ${d.supported.join(", ") || "—"}.`];

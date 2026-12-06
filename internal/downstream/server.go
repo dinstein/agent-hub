@@ -735,10 +735,9 @@ func (s *Server) respawn(ctx context.Context, cause respawnCause, trigger error)
 	// The dying connection's last words, read BEFORE it is closed and carried
 	// onto whichever line this respawn ends on. A startup crash embeds this
 	// same window in the handshake error, for the same reason: a child that
-	// dies leaves nothing else. Mid-life it used to be dropped here, so a
-	// server that paniced under load reported only the transport's verdict —
-	// "broken pipe" — and the panic that caused it went to a closed pipe and
-	// nowhere.
+	// dies leaves nothing else. Without it, a server that panics under load
+	// reports only the transport's verdict — "broken pipe" — and the panic
+	// that caused it is lost.
 	//
 	// Only for a respawn a FAILURE triggered. A manual reconnect kills a
 	// connection that was working, whose stderr is the server's ordinary

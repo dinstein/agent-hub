@@ -264,8 +264,8 @@ func (m *ledgerManager) close() error {
 // ledgerBegin opens the span for one upstream request. It records; it does
 // NOT decide.
 //
-// It used to refuse a `tools/call` the evidence tier could not record, on the
-// rule that an unrecorded call is a governance gap. The rule is gone: the
+// It never refuses a call it cannot record
+// (docs/decisions/0011-a-call-that-cannot-be-recorded-still-runs.md): the
 // ledger has no permission role, and making a full disk or a missing key stop
 // a client's work put an availability failure in the path of every call while
 // the thing it protected — knowing what happened — was already lost the

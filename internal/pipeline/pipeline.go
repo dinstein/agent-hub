@@ -12,19 +12,13 @@
 //
 // Both branches enter that hook and its counter advances either way, which is
 // what the stdio/HTTP gate-count parity assertions compare; only the success
-// branch is shaped, an error carrying no payload to bound. This paragraph used
-// to justify the shared entry as a scan a malicious server could otherwise
-// dodge by answering with a JSON-RPC error. There is no scan: the injection
-// and leak stages went with the rest of the runtime governance surface, which
-// shape.go and docs/subsystems/execution.md both say — and which ShapeFunc below
-// already said while this sentence still named them.
+// branch is shaped, an error carrying no payload to bound.
 //
-// M1.5 state: every gate is real. The token tier gate enforces
-// CallRequest.CallerTier (minted by internal/httpbridge's agent tokens)
-// against the tool's annotation-derived ToolTier; a caller without a tier
-// ("" — every stdio caller) has no tier authority and passes. Every stage
-// still counts invocations atomically (the M0 counters are kept — they feed
-// tests and metrics).
+// The token tier gate enforces CallRequest.CallerTier (minted by
+// internal/httpbridge's agent tokens) against the tool's annotation-derived
+// tier.ToolTier; a caller without a tier ("" — every stdio caller) has no
+// tier authority and passes. Every stage counts invocations atomically, for
+// tests and metrics.
 //
 // Dependency constraint (docs/conventions.md#dependency-directions rule 3, depguard-enforced): this
 // package must never import internal/ctlapi — the data plane does not

@@ -5,13 +5,9 @@
 // top of one. Narrowing has exactly one home — the profile — so a client that
 // needs a different surface is bound to a different profile.
 //
-// This page used to offer three more fields: a server subset, a per-server
-// tool selector and a discovery mode, all stored on the client entry. They
-// were retired together, and the daemon now answers a request carrying any of
-// them with a 400 naming the field (internal/ctlapi/adminscope.go). Offering
-// them here would be a form whose only possible outcome is that error — and
-// the fields read as protection while producing none, which is the direction
-// the retirement was about.
+// A server subset, a tool selector or a discovery mode on the client entry is
+// answered with a 400 naming the field (internal/ctlapi/adminscope.go), so
+// this page does not offer them.
 
 import { hub } from "../bridge";
 import { clear, el, section } from "../dom";

@@ -214,7 +214,7 @@ func Run(ctx context.Context, cfg Config) error {
 	// The owner watch (owner.go) is what makes this daemon's lifetime the
 	// owning application's. It is armed here, before the registry is opened
 	// and long before the socket is bound, because an owner that dies DURING
-	// a slow startup is exactly the case that used to strand a daemon: the
+	// a slow startup is exactly the case that would strand a daemon: the
 	// application is gone by the time there is anything to send a signal to.
 	// Cancelling ctx routes into the same graceful stop a SIGTERM takes, and
 	// the cause is what the shutdown log reports as the reason.
@@ -504,12 +504,9 @@ func Run(ctx context.Context, cfg Config) error {
 		// the full ShutdownGrace and then force-closes exactly the
 		// connections it spent that period waiting for.
 		//
-		// This used to be attempted by closing the data plane, on the belief
-		// that the gateway links hung off it. They do not: `endpoint` is the
-		// MCP data plane (opt-in — nothing listens by default), while the
-		// links are served by `srv` on the control socket. Every measured
-		// stop took the whole grace period, and the gateways logged `control
-		// link stream ended` at the force-close rather than here.
+		// Closing the data plane does not do this: `endpoint` is the MCP data
+		// plane (opt-in — nothing listens by default), while the gateway links
+		// are served by `srv` on the control socket.
 		srv.CloseStreams()
 		shutCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownGrace)
 		defer cancel()

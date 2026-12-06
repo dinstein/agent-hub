@@ -14,12 +14,9 @@ import (
 // registry, secrets, skills) calls in here through a four-line wrapper, so
 // there is one implementation of each primitive rather than one per package.
 //
-// It used to be one per package, on the argument that flock(2) is a one-liner
-// and seven copies of a one-liner cost less than a shared home. The copies
-// then drifted: internal/secrets retried EINTR around the non-blocking lock
-// and internal/oauthflow did not, so the same signal that cost secrets one
-// retry made oauthflow's offline refresh report a hard failure. One EINTR
-// policy, stated once, is the point of this file.
+// One EINTR policy, stated once, is the point of this file: per-package
+// copies drift, and the same signal that costs one package a retry must not
+// make another report a hard failure.
 //
 // syscall rather than golang.org/x/sys/unix: internal/platform is a
 // zero-dependency foundation (docs/conventions.md#dependency-directions rule 4, depguard-enforced to

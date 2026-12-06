@@ -19,23 +19,13 @@ import (
 // downstream server, a gateway or the daemon, in the closed vocabulary of
 // internal/eventlog.
 //
-// WHAT THIS COMMAND USED TO BE. It subscribed to the daemon's SSE stream,
-// was online-only (exit 4 without a daemon), and rendered whatever that
-// stream carried — which, per the contract in internal/event, is
-// deliberately a change NOTIFICATION channel and NOT a change log: a
-// subscriber that misses a frame re-reads state, and the payload is a full
-// snapshot rather than a description of what moved. So the old command
-// answered "something about servers changed just now" and could not answer
-// "what happened to this server", which is the question people brought to
-// it.
-//
-// The event stream IS the change log, so the verb moves to it. Two
-// consequences follow, and both are improvements:
+// It reads the event FILE, not the daemon's SSE stream: that stream is a
+// change NOTIFICATION channel (internal/event) and cannot answer "what
+// happened to this server". Two consequences:
 //
 //   - It works OFFLINE, and must. A stdio gateway writes this file with no
 //     daemon anywhere in the picture, so an installation without one is not
-//     a degraded case here — it is the ordinary one, and the old exit 4
-//     refused exactly the setup with the most to explain.
+//     a degraded case here — it is the ordinary one.
 //   - --follow tails the file rather than holding a subscription, so it
 //     survives a daemon restart instead of ending on one.
 const (

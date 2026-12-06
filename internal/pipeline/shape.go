@@ -15,11 +15,8 @@ import (
 // twice would double-charge the cursor and could leave a truncation banner
 // pointing at bytes nobody receives.
 //
-// It used to be defend_and_shape: an injection scan and a sensitive-data
-// scan ran here first, and could relabel or withhold a downstream's answer.
-// Both went with the rest of the runtime governance. What is left inspects
-// nothing and decides nothing about a call — it only bounds how much of the
-// answer travels, which is accounting, not policy.
+// It inspects nothing and decides nothing about a call — it only bounds how
+// much of the answer travels, which is accounting, not policy.
 type shapeStage struct {
 	n atomic.Uint64
 	// shape bounds the delivered result to the caller's budget. nil = no

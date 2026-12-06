@@ -207,10 +207,9 @@ func (s *Server) Ping(ctx context.Context) error {
 		return err
 	default:
 		// The tracker owns the reporting: it is the only thing that knows
-		// whether this verdict MOVED the state. There used to be a warning
-		// here instead, fired on every hard failure — so a server with the
-		// plug pulled logged one every probe interval for as long as it
-		// stayed unplugged, and never logged its recovery at all.
+		// whether this verdict MOVED the state. A warning here would repeat
+		// every probe interval for as long as a server stays unplugged, and
+		// never log its recovery.
 		s.health.failure(now, err, hardConnError(err))
 		return err
 	}

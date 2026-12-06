@@ -19,10 +19,10 @@ const (
 	missTailReserve = 64
 )
 
-// missReply is what a search that matched nothing says. It used to be one
-// line pointing at status, which costs a round trip and answers with counts
-// alone; an agent told only "nothing matched" either gives up or calls
-// whatever it guessed. This names what exists instead — as search material,
+// missReply is what a search that matched nothing says. A pointer at status
+// costs a round trip and answers with counts alone, and an agent told only
+// "nothing matched" either gives up or calls whatever it guessed, so this
+// names what exists instead — as search material,
 // not as call handles: raw tool names, never exposed names, so nothing here
 // invites splitting or reassembling a handle (RouteOf is the only way back).
 //

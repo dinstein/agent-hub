@@ -180,9 +180,9 @@ list wins, and whether Calls gains **Everything** — rather than being a tidy.
 **Every selector goes to the DAEMON, never to the rendered rows.** A page is one read deep, so
 filtering in the browser searches only that page and answers "nothing matches" for something that is
 merely older than it — and the two are indistinguishable to whoever is reading. This is why the
-control plane grew `class` on the event list and `/v1/logs` at all: the Events page used to assemble
-"only what went wrong" from its own tone table, and the process logs had no endpoint, so the GUI
-could not show the half of the record that explains a downstream failure.
+control plane serves `class` on the event list and `/v1/logs`: the Events page asks the daemon for
+"only what went wrong" instead of keeping its own tone table, and the GUI can show the process logs,
+the half of the record that explains a downstream failure.
 
 **Paging is by CURSOR, not by offset**, and the cursor names the last row served
 (`internal/ctlapi/pagecursor.go`). With an offset, ten records arriving between two requests make
@@ -293,9 +293,8 @@ read, so the panel never carries records it will not draw.
 
 ### 1.5 The window is not the application
 
-Closing the window used to end the process — and with it, on the ordinary path, the daemon that
-process had started. A GUI other programs depend on cannot have "tidy the desktop" and "cut off every
-connected client" behind one button, so the close button **hides the window** and the application
+A GUI other programs depend on cannot have "tidy the desktop" and "cut off every connected client"
+behind one button, so the close button **hides the window** and the application
 keeps running in the tray.
 
 **The tray is a readout, a set of destinations, and one lifecycle action. It carries no registry write
@@ -357,10 +356,9 @@ the tray the only way back into an application that is not a menu-bar utility.
 The application is the only thing that starts a hub (`--headless` aside), which fixes three rules.
 
 **Ownership is a process handle, not a memory.** `Hub.proc` is an `api.Supervised` — the hub this
-process is running — and holding it *is* the claim that licenses stopping it. The bool it replaced was
-written from "did my dial start one": a fact about a past call, which outlived the daemon it
-described. A **transport failure no longer disowns anything**: the connection is gone, the process is
-not. What ends ownership is the process ending, which the supervisor sees directly.
+process is running — and holding it *is* the claim that licenses stopping it, where "did my dial start
+one" would be a fact about a past call that can outlive the daemon it described. A **transport failure
+does not disown anything**: the connection is gone, the process is not. What ends ownership is the process ending, which the supervisor sees directly.
 
 **A hub that is already answering is used, never adopted.** Every connect dials first. A headless hub,
 or one belonging to another AgentHub window, answers there and every page works against it — but
@@ -433,10 +431,9 @@ icon at 32px, so its colours are literals lifted from `build/darwin/icon.svg` ra
 themed chip would put a different mark in the sidebar from the one in the Dock in at least one theme.
 It is also **filled** where `.nav-icon` is stroked, because a logo is not a navigation item.
 
-**The global switch is a switch, not a verb.** Enabling used to be a word in a row of four
-identically-shaped buttons at the far end of the row, which got the most-used setting on the page
-wrong twice: it sat where the eye arrives last, and it named the ACTION rather than the VALUE — so
-read as a label, "Disable" marked the servers that were on. It now leads the row, with two rules:
+**The global switch is a switch, not a verb.** The most-used setting on the page leads the row, where
+the eye arrives first, and it shows the VALUE rather than naming the ACTION — read as a label, a
+"Disable" button marks the servers that are on. Two rules:
 
 - **Its "on" colour is `--accent` (ink), never `--success`.** A green track puts a second green on a
   row that already carries a green health dot, and the two mean unrelated things — "you switched this
@@ -456,8 +453,7 @@ stored definition behind its first line, and the timeline under the badge — ea
 expansion. Editing is an always-visible Edit button, so a click whose affordance says "show me more"
 cannot open a write surface. The panel leads with the **endpoint**: the URL for `http`/`sse`, the
 whole spawn command for `stdio`, because the id says what a server was named rather than what it
-reaches, and reading that used to mean opening the editor — a write surface — to answer a question
-about a running row. The enable switch and the Test / Edit controls never bubble into the disclosure.
+reaches, and answering that must not require opening the editor — a write surface. The enable switch and the Test / Edit controls never bubble into the disclosure.
 Manage secrets, Remove and OAuth Log out sit in the overflow menu so they stay available without
 painting every healthy row as a warning.
 
@@ -473,10 +469,10 @@ Authenticate rather than keeping a stale connected result.
 
 ### 2.1 The Authenticate button signs in
 
-It used to open a dialog whose whole content was "run `agenthub auth login` in a terminal" — in an
-application whose premise is that clients never handle credentials. The control plane now serves the
-login ([controlplane.md](controlplane.md#the-one-long-running-exchange-an-interactive-login)); this
-page drives it.
+The control plane serves the login
+([controlplane.md](controlplane.md#the-one-long-running-exchange-an-interactive-login)) and this page
+drives it, so nobody is sent to a terminal to run `agenthub auth login` — in an application whose
+premise is that clients never handle credentials.
 
 - **Nothing is shown for the first moment, on purpose.** Choosing between the device and loopback
   flows needs the authorization server's metadata, so there is genuinely nothing to say yet. That

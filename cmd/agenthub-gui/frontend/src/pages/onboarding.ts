@@ -91,10 +91,7 @@ function markSeen(): void {
 /**
  * Is this a genuinely new installation?
  *
- * One condition, and it has to be readable: no server is registered. There
- * used to be a second — an empty call ledger — and it went with the audit
- * stream; an installation with servers already in it is not new whatever a
- * ledger would have said.
+ * One condition, and it has to be readable: no server is registered.
  *
  * Fail direction: FAIL-CLOSED toward "not new". Any failure to read the
  * signal answers false, so an unreachable daemon leaves the user on the page
@@ -223,9 +220,7 @@ const VERIFY_INTERVAL_MS = 2_000;
 /** What the step watches for. A client that opens a session has completed
  *  the whole chain up to the gateway: it found the configuration, spawned
  *  agenthub, and handshaked. It is a weaker claim than "a tool call
- *  arrived" — the call ledger that used to back that claim went with the
- *  governance streams — so the wording below claims exactly this and no
- *  more. */
+ *  arrived", so the wording below claims exactly this and no more. */
 function sessionKey(s: SessionInfo): string {
   return s.id;
 }

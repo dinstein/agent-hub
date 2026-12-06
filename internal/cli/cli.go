@@ -189,15 +189,11 @@ func (a *App) newRoot() *cobra.Command {
 	// an API key you already hold, and a page showing only the first implies
 	// the second is handled for you.
 	//
-	// It used to be withheld, on the reasoning that credentials are handled
-	// for the operator anyway. They are not: no command but `secret set` ever
-	// reads a credential (it is the only caller of readSecretValue), and
-	// `catalog show` already prints "store it with 'agenthub secret set …'"
-	// for every entry that needs one — a shipped build was recommending a
-	// command its own help page withheld. The alternative a hidden `secret`
-	// leaves is `--env KEY=<literal>`, which writes the key into the registry;
-	// that is the one thing the registry must never hold, so the everyday path
-	// has to show the way that does not.
+	// It is shown, not withheld: `secret set` is the only command that reads
+	// a credential, `catalog show` tells the operator to run it, and the
+	// alternative a hidden `secret` leaves is `--env KEY=<literal>`, which
+	// writes the key into the registry — the one thing the registry must
+	// never hold.
 	addGrouped(root, groupSetup, a.newServerCmd(), a.newAuthCmd(), a.newSecretCmd(), a.newCatalogCmd())
 	// `profile` sits in Wire up beside `client` because the two halves of one
 	// question live here: a profile says what a surface CONTAINS, `client

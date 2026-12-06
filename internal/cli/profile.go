@@ -95,9 +95,8 @@ func describeToolRules(tools map[string]registry.ToolSelector) string {
 // Human renders the profile table, headed by the (default) row.
 //
 // That row is always present, including when there are no profiles at all:
-// the table's job is to answer "what does a client get", and the answer for
-// a client nobody bound was previously nowhere in it — `client ls` printed
-// "(active)" and this table had nothing by that name. The row repeats the
+// the table's job is to answer "what does a client get", including for a
+// client nobody bound. The row repeats the
 // active profile's content rather than pointing at it, so the question is
 // answered without a second lookup.
 func (l ProfileList) Human(w io.Writer) error {

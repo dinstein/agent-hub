@@ -198,11 +198,8 @@ func PinnedProfileLayer(snap *registry.Snapshot, name string) (ScopeLayer, bool)
 // none is set — followActive then applies no profile narrowing, the full
 // registered server set, matching `agenthub profile use -` (clear).
 //
-// This used to be hardcoded to "" while `agenthub profile use` wrote the
-// name to a state file: the marker could be set and listed, but no session
-// ever applied it. Reading it off the snapshot is what makes followActive
-// actually follow, and keeps FromRegistry pure — the value arrives with the
-// registry document rather than from a file read during resolution.
+// Reading it off the snapshot keeps FromRegistry pure: the value arrives
+// with the registry document rather than from a file read during resolution.
 //
 // A name that does not resolve is handled by the caller as a DANGLING
 // reference (fail-closed, block-all), which is the whole point of routing it

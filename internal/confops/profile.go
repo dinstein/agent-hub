@@ -491,11 +491,6 @@ func MigrateActiveProfile(ctx context.Context, st *registry.Store, stateDir stri
 // write to a crash silently restores the previous profile — a wider one, if
 // the operator had just narrowed — while they were told it succeeded. Only a
 // cache may skip this rung, because losing a cache entry costs a re-fetch.
-//
-// It used to name tool-overrides.json here as well, on the grounds that an
-// override neutralizes a poisoned tool description. There is no such file: it
-// went with the removed governance surface, and the rung stands on the pointer
-// alone.
 func atomicWriteJSON(path string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {

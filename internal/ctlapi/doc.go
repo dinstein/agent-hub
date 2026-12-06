@@ -21,21 +21,8 @@
 //	GET/PUT/DELETE /v1/scope/{client}                         persistent client binding
 //	GET /v1/config, PUT /v1/config/{key}                      governance switches
 //
-// This list once carried two more families — a per-tool kill switch under
-// /v1/tools and an isolation set under /v1/quarantine. They were REMOVED with
-// the rest of the runtime governance surface (no approval queue, no
-// runtime scope change, no scanning of what a downstream returned), and no
-// route, handler or store for either survives. They are named here only so
-// this list is not read as an implementation gap and filled back in.
-//
-// Two routes above went with them and are named for the same reason:
-// POST /v1/sessions/{id}/scope, the narrow-only overlay mutation, and
-// POST /v1/gateway/{sid}/ack, the gateway's ack for one pushed overlay
-// frame. Both were listed here long after 0bae283 deleted them, which is
-// the worse half of the same mistake: a reader could go looking for the
-// handler, and a frontend author could believe a live session's surface can
-// still be narrowed at runtime. It cannot — a client's surface is decided by
-// configuration, before the call.
+// Nothing here kills a tool, quarantines a server or narrows a live session:
+// a client's surface is decided by configuration, before the call.
 //
 // Every write there takes an optional expected_generation and answers a
 // lost compare-and-swap with 409 + CodeStalePrecondition carrying the

@@ -367,18 +367,11 @@ func UpdateServer(ctx context.Context, st *registry.Store, spec ServerSpec, pre 
 // its stored credentials, and its out-of-registry state (today: the cached
 // tool list).
 //
-// "Everything" is the point. An earlier version deleted the entry alone and
-// left the rest, on the reasoning that a dangling reference resolves to
-// nothing and is therefore fail-closed. That is true of the REFERENCES and
-// false of the STATE: the stores of the day — the vault, the integrity pins,
-// the approval records — were each keyed by server id, so re-adding that id
-// later silently revived credentials and grants earned by a different server.
-// A stale reference is inert; a stale grant is a live entitlement. Most of
-// those stores went with the governance surface and only the tool cache is
-// left (see StateForgetter), but the rule outlived them, which is why that
-// interface is still plural. References are now rewritten too — not because
-// they were dangerous, but because leaving them made "removed" mean two
-// different things depending on where you looked.
+// "Everything" is the point. A dangling reference resolves to nothing, but
+// STATE keyed by server id does not: re-adding that id later would silently
+// revive credentials earned by a different server. A stale reference is
+// inert; a stale credential is a live entitlement. References are rewritten
+// too, so "removed" means one thing wherever you look.
 //
 // Rewriting references is safe in one direction only, and every rewrite is
 // checked against it: Profile.Servers is a three-state ALLOW list (nil = all,
@@ -395,8 +388,7 @@ func UpdateServer(ctx context.Context, st *registry.Store, spec ServerSpec, pre 
 // Neither records the REMOVAL. There is no governance-write trail in this
 // tree — no audit or security log, and the event vocabulary is closed over
 // connection lifecycle — so nothing writes down who deleted this server or
-// when. Said plainly because the comment here once claimed the opposite, and
-// a claimed control reads exactly like a real one.
+// when.
 //
 // Failure direction: the registry transaction is committed FIRST, then the
 // out-of-registry cleanups run and report failures as WARNINGS, never as
@@ -489,10 +481,8 @@ type CredentialPurger interface {
 }
 
 // StateForgetter drops one out-of-registry store's records for a server.
-// Implemented today by the gateway tool cache alone — the integrity pin,
-// approval-record and allowlist stores this once also named went with the
-// removed governance surface. The interface stays plural because the reason
-// does: any store keyed by server id would pre-trust or pre-populate a server
+// Implemented today by the gateway tool cache alone; it stays an interface
+// because any store keyed by server id would pre-trust or pre-populate a server
 // re-added under that id, and both front ends build the list the same way.
 //
 // StateName names the store in operator-facing warnings ("tool pins"), so a

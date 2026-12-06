@@ -120,24 +120,15 @@ function suggestion(
  * A ROW MOVES ONLY WHEN THE USER CHANGES CONFIGURATION, NEVER BECAUSE OF A
  * PROBE RESULT.
  *
- * The list used to be grouped by state — needs attention / active / disabled —
- * and that made position depend on an asynchronous, changeable quantity that
- * is UNKNOWN at startup. Every enabled row therefore began life in "needs
- * attention" (an unchecked row reports level=degraded, which is not a fault,
- * it is an absence of an answer) and migrated to "active" as its handshake
- * settled: twenty servers meant twenty rows changing group, the whole table
- * re-sorting under the cursor each time, and a warning header that was telling
- * the truth about nothing.
+ * Grouping follows CONFIGURATION, which the registry answers with certainty
+ * the moment it is read. State is asynchronous and UNKNOWN at startup — an
+ * unchecked row reports level=degraded, an absence of an answer rather than
+ * a fault — so grouping by it would move every enabled row as its handshake
+ * settled and re-sort the table under the cursor. State is expressed inside
+ * the row (spine, dot, text), and "which row should I look at first" is the
+ * attention chip, which filters on demand.
  *
- * Grouping now follows CONFIGURATION, which the registry answers with
- * certainty the moment it is read, and state is expressed inside the row —
- * where it already had three channels (spine, dot, text). What the old
- * attention bucket really provided was the answer to "which row should I look
- * at first"; that is now the attention chip, which filters on demand instead
- * of rearranging the page permanently to answer a question nobody has asked
- * yet.
- *
- * The classification still comes from the Health contract rather than from
+ * The classification comes from the Health contract rather than from
  * `enabled` or the raw connection state (docs/subsystems/controlplane.md): a
  * disabled server reports level=healthy on purpose, and admin_state is the
  * field that says so.
@@ -2221,11 +2212,10 @@ export function serversPage(): Page {
     const summary = el("div", { class: "server-summary-row" }, [
       el("div", { class: `spine ${spineTone(s)}${remote ? " remote" : ""}` }),
       // The global switch, in the leading position: enabling and disabling is
-      // the setting this page exists to change, and it was previously a word
-      // in a row of four identical-looking buttons at the far end of the row.
-      // A switch also states the CURRENT value, which the word "Disable"
-      // could only imply — and implied it backwards for anyone who reads a
-      // button as a label rather than as a verb.
+      // the setting this page exists to change. A switch also states the
+      // CURRENT value, which the word "Disable" could only imply — and
+      // implied it backwards for anyone who reads a button as a label rather
+      // than as a verb.
       el("div", { class: "rec-lead" }, [
         toggleSwitch({
           checked: s.enabled,

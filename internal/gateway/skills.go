@@ -167,10 +167,8 @@ func (g *gateway) downstreamDeps() downstream.Deps {
 		Events:   g.eventStream,
 		ClientID: g.cfg.ClientID,
 		// Without a resolver every ${SECRET_X} placeholder is a dial error
-		// (downstream.ErrNoResolver, fail-closed) — which is exactly what
-		// used to happen here: the gateway is the path that serves real
-		// clients, and it was the one path where injected credentials did
-		// not work at all.
+		// (downstream.ErrNoResolver, fail-closed), on the path that serves
+		// real clients.
 		Secrets: g.cfg.Secrets,
 		// The OAuth bearer. Its absence was the sibling of the Secrets bug
 		// above: a nil Auth attaches no credential and attempts no refresh,

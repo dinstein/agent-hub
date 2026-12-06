@@ -84,13 +84,11 @@ func AuthorizeBind(cfg BindConfig) (BindDecision, error) {
 	// The escape hatch is judged BEFORE anything can authorize the bind, and
 	// it is judged on the address alone.
 	//
-	// It used to be judged only as a last-resort bind reason, which meant a
-	// token short-circuited the switch below and the hatch was never looked
-	// at: `--http-addr 0.0.0.0:7777 --http-allow-remote --insecure-loopback`
-	// with any token configured bound successfully AND handed
+	// Judged only as a last-resort bind reason, a configured token would
+	// short-circuit the switch below: `--http-addr 0.0.0.0:7777
+	// --http-allow-remote --insecure-loopback` would bind AND hand
 	// InsecureLoopback to the Authenticator, so every unauthenticated LAN
-	// request was answered at the destructive tier. The narrowing was real
-	// but it lived in a branch the common configuration never reached.
+	// request would be answered at the destructive tier.
 	//
 	// Refusing rather than ignoring the flag is the "delivered or refused"
 	// rule: an operator who asked for unauthenticated access on a public
@@ -135,8 +133,6 @@ func AuthorizeBind(cfg BindConfig) (BindDecision, error) {
 }
 
 // The loopback predicate this package binds and screens Origin by is
-// netguard.AddrIsLoopback. It used to live here and moved when internal/diag
-// came to need the same answer: that package sits below this one, so keeping
-// it here would have meant either an upward import or a second
-// implementation, and a second answer to "is this loopback" disagrees,
-// eventually, in the direction that publishes something to a LAN.
+// netguard.AddrIsLoopback, shared with internal/diag (which sits below this
+// package): a second answer to "is this loopback" disagrees, eventually, in
+// the direction that publishes something to a LAN.

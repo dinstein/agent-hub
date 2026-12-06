@@ -309,8 +309,8 @@ func testTextLimit(n int) int {
 // a configuration change, so it is worth naming.
 func connectHint(err error) string {
 	// By status, not by substring — see transport.IsAuthStatus. The message
-	// carries the response-body snippet, so a 502 whose body mentions an
-	// upstream 401 used to be reported as a credential problem.
+	// carries the response-body snippet, so a substring match would report a
+	// 502 whose body mentions an upstream 401 as a credential problem.
 	if transport.IsAuthStatus(err) {
 		return "the server rejected the credentials; run an OAuth login or re-set its secret"
 	}

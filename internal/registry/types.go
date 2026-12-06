@@ -197,9 +197,8 @@ type ServerEntry struct {
 	Tools  []string `json:"tools,omitzero"`
 	Source string   `json:"source,omitempty"` // where the entry came from (cli/import/…)
 	// Trace records every JSON-RPC frame exchanged with this server into the
-	// call ledger, which `agenthub server logs` reads back. It used to be a
-	// file of its own, <data>/logs/server-<id>.log, and that file is gone:
-	// each frame now carries the id of the call that caused it.
+	// call ledger, which `agenthub server logs` reads back. Each frame
+	// carries the id of the call that caused it.
 	// Absent (false) is the default: payload capture is opt-in, per server.
 	//
 	// It is a CONNECTION-plane field, sitting beside Derive and Runtime, and
@@ -213,10 +212,8 @@ type ServerEntry struct {
 	// The capture point is the downstream boundary, so a trace holds raw
 	// results. That is the cost of turning it on, and the reason it stays off
 	// until someone says otherwise — and it is the whole cost, because nothing
-	// downstream of the capture redacts them either. This used to say "BEFORE
-	// leakguard redacts anything", which read as though a trace were the one
-	// unredacted copy; there is no leakguard, and a delivered result is as raw
-	// as a traced one. What bounds the cost instead is the ledger: a BODY is
+	// downstream of the capture redacts them either: a delivered result is as
+	// raw as a traced one. What bounds the cost instead is the ledger: a BODY is
 	// stored only when there is an evidence key to seal it with, so a trace
 	// on an installation that never ran `agenthub calls enable` records the
 	// method, size, duration and outcome of every frame and none of its text.
@@ -497,12 +494,10 @@ type ResolvedCallsPolicy struct {
 // GovernanceDoc is the typed view of governance.json: the global root layer
 // of the scope chain.
 //
-// It carries no permission switches. It used to hold three — humanApproval,
-// denyDestructive, blockOnInjection — and each went with the stage that read
-// it. What is left decides PRESENTATION (the default discovery mode, result
-// budgets) and which profile is active; nothing here can widen or narrow what
-// a client may reach, because that is settled by servers.json and
-// profiles.json.
+// It carries no permission switches. It decides PRESENTATION (the default
+// discovery mode, result budgets) and which profile is active; nothing here
+// can widen or narrow what a client may reach, because that is settled by
+// servers.json and profiles.json.
 type GovernanceDoc struct {
 	Discovery string `json:"discovery,omitempty"` // global default discovery mode
 	// ActiveProfile is the globally active profile name, the fallback every
@@ -512,9 +507,6 @@ type GovernanceDoc struct {
 	// It lives here rather than in a state file because scope resolution is
 	// PURE — FromRegistry takes a snapshot and reads no files — so a marker
 	// the registry does not carry is a marker the scope chain cannot see.
-	// It previously lived in <state>/active-profile.json, which the CLI and
-	// the control plane read and wrote while FromRegistry hardcoded "": the
-	// value could be set and displayed, but never applied.
 	ActiveProfile string                 `json:"activeProfile,omitempty"`
 	ResultBudget  map[string]Doc[Budget] `json:"resultBudget,omitempty"` // serverID or "*": global default budget
 	// IntentVariants switches lazy mode's single call_tool into the three

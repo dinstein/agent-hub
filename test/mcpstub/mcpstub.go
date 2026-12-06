@@ -66,8 +66,7 @@ type metaParams struct {
 // rawMeta keeps each key as raw JSON so ABSENT is distinguishable from an
 // empty object. mcp.RequestMeta cannot do that: ClientCapabilities is a
 // non-pointer struct, so a client that omitted the key entirely decodes
-// identically to one that sent {} — and this stub used to name that key in a
-// rejection message for a check it could not perform.
+// identically to one that sent {}.
 type rawMeta struct {
 	ProtocolVersion    string          `json:"io.modelcontextprotocol/protocolVersion"`
 	ClientCapabilities json.RawMessage `json:"io.modelcontextprotocol/clientCapabilities"`

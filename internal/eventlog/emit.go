@@ -12,12 +12,9 @@ import (
 // a value a UI can colour a timeline by, and prose a human reads in
 // `agenthub logs`.
 //
-// It used to be two calls at every site, held together by a rule saying they
-// must move together. Twenty-one kinds is twenty-one chances to remember it,
-// and the failure is invisible from either side: a record with no prose reads
-// as a silent gateway, a line with no record leaves a hole in the timeline.
-// Emit makes it one call, which is the only version of that rule a compiler
-// can hold up.
+// Emit makes it one call. Two calls held together by a rule fail invisibly
+// from either side: a record with no prose reads as a silent gateway, a line
+// with no record leaves a hole in the timeline.
 
 // Level is the severity of a kind.
 //

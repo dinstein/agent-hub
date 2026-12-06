@@ -5,21 +5,12 @@
 // setting, and internal/ctlapi's adminconfig.go allows that deliberately:
 // refusing would leave an operator unable to undo what they set.
 //
-// NO EDIT ON THIS PAGE IS TREATED AS DANGEROUS, and none is confirmed. This
-// comment used to say that "denyDestructive true -> false" and
-// "blockOnInjection true -> false" were categorically different from every
-// other edit, rendered with a marked row, a red button and a confirmation
-// requiring explicit acknowledgement. No such rendering exists in this file
-// or anywhere in the frontend, and neither key exists at all — both went with
-// the removed runtime-governance surface, along with the scanning they
-// switched. What is left (discovery mode, the calls policy, result budgets,
-// the http face) carries no gate-relaxation semantics, so writes go straight
-// through runWrite like every other edit.
-//
-// Describing a confirmation that is not there is how a reviewer concludes a
-// control is in place when it is not; ctlapi/adminconfig.go carries the same
-// correction for the audit trail it used to promise. If a key of that kind
-// returns, the treatment has to be built, not restored.
+// NO EDIT ON THIS PAGE IS TREATED AS DANGEROUS, and none is confirmed. No
+// key here (discovery mode, the calls policy, result budgets, the http face)
+// relaxes a gate, so writes go straight through runWrite like every other
+// edit. If a key of that kind is ever added, its confirmation has to be
+// built: describing a confirmation that is not there is how a reviewer
+// concludes a control is in place when it is not.
 //
 
 import { hub } from "../bridge";

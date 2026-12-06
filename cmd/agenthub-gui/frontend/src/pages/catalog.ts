@@ -60,8 +60,7 @@ const PROVENANCE_TEXT: Record<string, string> = {
  *  Naming the publisher in the link rather than beside it merges two things
  *  the reader wants together — where this came from, and where to go and read
  *  about it — into one control, and it puts the name of whoever is being
- *  trusted on the thing you click. The raw URL used to BE the link text,
- *  which is what pushed a github.com/... path past the card edge. */
+ *  trusted on the thing you click. */
 function docsLabel(e: CatalogEntry): string {
   return e.publisher ? `${e.publisher} ↗` : "Docs ↗";
 }
@@ -98,10 +97,7 @@ function invocation(e: CatalogEntry): string {
 
 // Layout lives in style.css (.ledger / .rec and friends), shared with the
 // Servers page because both are lists of records and there is no reason for
-// them to align differently. It used to be two inline constants here on the
-// theory that this page should not extend the stylesheet; the result was a
-// card borrowing .card from an unrelated page, in a grid whose tracks let
-// long tokens overflow.
+// them to align differently.
 
 /** internal/catalog.SourcePrefix: how a stored entry says which catalog id
  *  it came from. */

@@ -458,8 +458,7 @@ func (h *Hub) dropClient(err error) {
 	h.mu.Lock()
 	c := h.client
 	h.client = nil
-	// The ownership handle is NOT cleared here, and that is the difference
-	// from the bool it replaced. A transport-level failure says the
+	// The ownership handle is NOT cleared here. A transport-level failure says the
 	// connection is gone, not that the process is: a hub that is briefly
 	// unreachable is still ours to stop and still ours to restart. What
 	// clears it is the process actually exiting, which the supervisor sees
@@ -818,10 +817,3 @@ func MarshalError(err error) []byte {
 	}
 	return b
 }
-
-// Stopping the hub used to live here: a SIGTERM aimed at the pid a ping had
-// reported. It is gone because the application no longer guesses at a
-// process — it holds one (api.Supervised), signals it through its own handle,
-// and waits for it to finish draining. Signalling a pid read back over a
-// connection cannot distinguish the hub we started from whatever the OS gave
-// that number to afterwards.

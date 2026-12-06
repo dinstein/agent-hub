@@ -138,11 +138,9 @@ export function eventRows(events: EventRecord[]): (Node | string)[][] {
   ]);
 }
 
-/** "Only what went wrong" is the daemon's own answer now: every record
- *  carries a CLASS, routine or disruption, derived from its kind. This page
- *  used to assemble that set itself out of TONES, which was a second copy of
- *  a mapping that lives in internal/eventlog — and a copy that could only be
- *  as current as the frontend build.
+/** "Only what went wrong" is the daemon's own answer: every record carries
+ *  a CLASS, routine or disruption, derived from its kind in
+ *  internal/eventlog, so this page keeps no second copy of that mapping.
  *
  *  Note what the class does that a tone cannot: `health_up` and
  *  `circuit_closed` are GOOD news and still belong to the disruption, because

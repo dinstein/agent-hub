@@ -28,12 +28,7 @@
 // token. Charging a refusal against the agent's quota would let denied calls
 // starve allowed ones.
 //
-// There is one wrapped function, not two. There used to be a second —
-// CallWithArgs, the argument self-heal's retry — and the rule was that both
-// wrappers shared one Admission so an intent was charged once rather than
-// twice. f501146 removed the argument precheck gate and its self-heal, so the
-// field is gone and one wrapper is the whole story. One agent intent is still
-// one token, now because there is only one way to spend it.
+// There is one wrapped function, so one agent intent is one token.
 //
 // A rejection is an *ExceededError, which unwraps to BOTH
 // pipeline.ErrBlocked (so errors.Is keeps working for anything that

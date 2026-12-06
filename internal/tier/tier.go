@@ -2,40 +2,17 @@
 // (read | write | destructive) — the one ladder the whole repository
 // counts on.
 //
-// It lives in its own leaf package because six packages import it and none
-// of them owns it: internal/pipeline gates calls by it, internal/httpbridge
-// stores it on agent tokens, internal/ctlapi mints those tokens,
-// internal/gateway carries it through an assembly, internal/cli parses it
-// from user input, and internal/discovery names its intent variants after
-// these three values.
-//
-// internal/daemon carries a tier too and is deliberately NOT on that list:
-// the value reaches gateway.Config.CallerTier as httpbridge.Caller.Tier, so
-// the daemon never names the type and its production code does not import
-// this package. Only its tests do. The list is the import pressure that put
-// this vocabulary in a leaf, and a package that routes the value without
-// depending on it is not part of that pressure.
-//
-// When the vocabulary lived in the pipeline, the
-// control plane had to import the data plane's execution package to say the
-// word "read" — an edge that contradicts the layering AND made the
-// depguard proof for "pipeline must not import ctlapi" impossible to
-// express: the probe produced an import cycle instead of a lint violation,
-// so the rule stopped being provable.
-//
-// The package depends on the standard library only, by construction: a
-// vocabulary that pulls in dependencies is not a vocabulary.
+// It is a standard-library-only leaf because both planes name a tier: the
+// pipeline gates calls by it and the control plane mints tokens carrying it.
+// Inside internal/pipeline it would force ctlapi to import the execution
+// package to say "read", and the depguard proof that pipeline never imports
+// ctlapi would become an import cycle instead of a lint violation.
 package tier
 
 import (
 	"bytes"
 	"encoding/json"
 )
-
-// Operation tiers (docs/architecture.md#what-a-call-passes-through). One ladder, repo-wide: agent-token
-// credentials carry a Tier, downstream tools are classified into the
-// same three values by ToolTier, and internal/discovery names its intent
-// variants after them. A second enumeration would be a second answer.
 
 // Tier is a caller credential's operation tier. The empty string means "no
 // tier authority": stdio callers are the human's own session and carry no
@@ -106,20 +83,15 @@ func Covers(caller, tool Tier) bool {
 // the MCP spec default for a missing hint. This function feeds coarse
 // credential separation and the intent variants, where treating every
 // silent-but-annotated tool as destructive would collapse the ladder to a
-// single tier. It used to have a blunter counterpart — DefaultDestructive,
-// which read `{}` as destructive and fed the global denyDestructive veto —
-// and the asymmetry between the two was the point; the veto went with the
-// rest of the runtime governance.
+// single tier.
 //
-// TWO readers remain, and this sentence used to name only the first.
-// internal/pipeline's tier gate compares the result against the caller's
-// credential; internal/discovery re-exports it (variants.go) to decide which
-// call_tool_read / _write / _destructive door a tool sits behind. The second
-// reader is why `{}` answering write rather than destructive is not a
+// It has TWO readers. internal/pipeline's tier gate compares the result
+// against the caller's credential; internal/discovery re-exports it
+// (variants.go) to decide which call_tool_read / _write / _destructive door
+// a tool sits behind. The second reader is why `{}` answering write is not a
 // private choice: change it and every silent-but-annotated tool moves door
-// in lazy mode — which is exactly what an agent's tool allow list is written
-// against, and a consequence a reader who checked only the gate would not
-// see coming.
+// in lazy mode, which is exactly what an agent's tool allow list is written
+// against.
 func ToolTier(annotations json.RawMessage) Tier {
 	trimmed := bytes.TrimSpace(annotations)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {

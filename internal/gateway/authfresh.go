@@ -12,8 +12,8 @@ import (
 	"github.com/dinstein/agent-hub/internal/oauthflow"
 )
 
-// This file is the GATEWAY's proactive refresh: the half of
-// docs/status/oauth.md that used to exist only in the daemon.
+// This file is the GATEWAY's proactive refresh, the counterpart of the
+// daemon's timer-driven one (docs/status/oauth.md).
 //
 // "Gateway", not "stdio gateway". The daemon's data plane assembles gateways
 // of its own (internal/daemon/httpdata.go), and they reach this file by the
@@ -32,8 +32,8 @@ import (
 // `tools/call` with 200 for a bogus or expired bearer, returning
 // `isError: true` and the text "Invalid token" inside a perfectly ordinary
 // tool result; it 401s only when the Authorization header is missing
-// entirely. Against such a server the passive path can never fire, and before
-// this the credential stayed dead until the client was restarted. Reading the
+// entirely. Against such a server the passive path can never fire, and the
+// credential would stay dead until the client restarted. Reading the
 // downstream's result to find out is not an option and never was — the gate
 // chain decides from configuration alone and nothing in it inspects what a
 // call carries back.

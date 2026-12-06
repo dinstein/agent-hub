@@ -150,10 +150,7 @@ func (l ClientList) Human(w io.Writer) error {
 			connectedText(c.State),
 			joinOrDash(c.Placements),
 			// The same "(default)" token `profile ls` heads its table with,
-			// pointed at the active profile when there is one. This column
-			// used to read "(active)", a name that appeared in no other
-			// output — the reader was left to guess it meant the row
-			// `profile ls` did not have.
+			// pointed at the active profile when there is one.
 			profileText(ClientBindingView{
 				Binding: c.Binding, Profile: c.Profile, Dangling: c.Dangling,
 			}, l.ActiveProfile, l.ActiveDangling),
