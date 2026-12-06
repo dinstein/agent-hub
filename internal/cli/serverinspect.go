@@ -244,6 +244,9 @@ func (i ServerInspect) writeEnvAndHeaders(d *detailWriter) {
 	for n, k := range sortedKeys(i.Server.Env) {
 		d.at(n, "env", "%s=%s", k, i.Server.Env[k])
 	}
+	for n, name := range i.Server.EnvPassthrough {
+		d.at(n, "envPassthrough", "%s", name)
+	}
 	for n, k := range sortedKeys(i.Server.Headers) {
 		d.at(n, "headers", "%s: %s", k, headerValueText(k, i.Server.Headers[k]))
 	}

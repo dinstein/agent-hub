@@ -37,7 +37,8 @@ type ServerResult struct {
 //	stdio    Command required; the HTTP-only fields must be absent.
 //	http/sse URL required and screened; the stdio-only fields must be absent.
 //
-// then the runtime half (registry.ValidateRuntime), the generated
+// then the inherited-environment list (registry.ValidateEnvPassthrough), the
+// runtime half (registry.ValidateRuntime), the generated
 // `docker run` line, and the spawn guard's screen of that line.
 //
 // It runs BEFORE anything is opened or written, so a rejected entry never
@@ -67,8 +68,8 @@ func ValidateServerSpec(spec ServerSpec) error {
 		if strings.TrimSpace(e.URL) == "" {
 			return usagef("server %q: the %s transport needs a url", spec.ID, e.TransportName())
 		}
-		if e.Command != "" || len(e.Args) > 0 || len(e.Env) > 0 || e.Cwd != "" {
-			return usagef("server %q: command/args/env/cwd apply to the stdio transport only", spec.ID)
+		if e.Command != "" || len(e.Args) > 0 || len(e.Env) > 0 || len(e.EnvPassthrough) > 0 || e.Cwd != "" {
+			return usagef("server %q: command/args/env/envPassthrough/cwd apply to the stdio transport only", spec.ID)
 		}
 		if err := ValidateEndpoint(e.URL, e.Provenance == registry.ProvenanceLocal); err != nil {
 			return err
@@ -82,6 +83,9 @@ func ValidateServerSpec(spec ServerSpec) error {
 	}
 	if err := ValidateOAuthHint(spec.ID, e.OAuth, e.Provenance == registry.ProvenanceLocal); err != nil {
 		return err
+	}
+	if err := e.ValidateEnvPassthrough(); err != nil {
+		return usagef("server %q: %v", spec.ID, err)
 	}
 	return ValidateDockerEntry(spec.ID, e)
 }

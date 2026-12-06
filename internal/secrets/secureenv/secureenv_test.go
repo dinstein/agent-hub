@@ -85,11 +85,85 @@ func TestFilterTable(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Filter(tc.environ, tc.cfg)
+			got, _ := filter(tc.environ, tc.cfg, false)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Filter = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// A proxy variable named in Allow is forwarded the way ForwardProxy forwards
+// it: naming it is consent to the endpoint, never to the credential in it.
+func TestFilterAllowedProxyIsStillRedacted(t *testing.T) {
+	got, _ := filter([]string{"HTTPS_PROXY=http://u:p@proxy:3128", "HTTP_PROXY=http://proxy:8080"},
+		Config{Allow: []string{"HTTPS_PROXY"}}, false)
+	want := []string{"HTTPS_PROXY=http://proxy:3128"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Filter = %v, want %v", got, want)
+	}
+}
+
+// dropped is what a spawn logs to explain a missing variable, so it must name
+// every withheld variable and carry no value.
+func TestFilterReportsDroppedNamesWithoutValues(t *testing.T) {
+	_, dropped := filter([]string{
+		"PATH=/p", "GITHUB_TOKEN=ghp_secretvalue", "HTTP_PROXY=http://u:p@proxy",
+		"AGENTHUB_SECRET_X=v", "NOEQUALS", "=C:=C:\\",
+	}, Config{}, false)
+	want := []string{"GITHUB_TOKEN", "HTTP_PROXY"}
+	if !reflect.DeepEqual(dropped, want) {
+		t.Fatalf("dropped = %v, want %v (no reserved, no malformed)", dropped, want)
+	}
+	for _, n := range dropped {
+		if strings.Contains(n, "=") {
+			t.Fatalf("dropped entry %q carries a value", n)
+		}
+	}
+}
+
+// Windows names are case-insensitive: the reserved prefix, the defaults, the
+// caller's allowlist and the proxy set must all match whatever case the
+// parent environment happens to spell them in.
+func TestFilterFoldsCaseOnWindows(t *testing.T) {
+	environ := []string{
+		"Path=C:\\Windows", "SystemRoot=C:\\Windows", "agenthub_secret_key=k",
+		"AgentHub_Data_Dir=d", "My_Token_File=f", "https_proxy=http://u:p@proxy:3128", "Aws_Secret=s",
+	}
+	got, dropped := filter(environ, Config{Allow: []string{"MY_TOKEN_FILE", "HTTPS_PROXY"}}, true)
+	want := []string{"Path=C:\\Windows", "SystemRoot=C:\\Windows", "My_Token_File=f", "https_proxy=http://proxy:3128"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("kept = %v, want %v", got, want)
+	}
+	if !reflect.DeepEqual(dropped, []string{"Aws_Secret"}) {
+		t.Fatalf("dropped = %v, want [Aws_Secret]", dropped)
+	}
+}
+
+// The Windows defaults are Windows-only, and case still matters elsewhere:
+// on Unix `path` and `agenthub_x` are not PATH and not reserved.
+func TestFilterKeepsCaseOffWindows(t *testing.T) {
+	got, dropped := filter([]string{"SystemRoot=/x", "path=/p", "agenthub_x=1"}, Config{}, false)
+	if len(got) != 0 {
+		t.Fatalf("kept = %v, want nothing", got)
+	}
+	if !reflect.DeepEqual(dropped, []string{"SystemRoot", "path", "agenthub_x"}) {
+		t.Fatalf("dropped = %v", dropped)
+	}
+}
+
+func TestNameKeyAndReserved(t *testing.T) {
+	if got := nameKey("Path", true); got != "PATH" {
+		t.Fatalf("nameKey fold = %q", got)
+	}
+	if got := nameKey("Path", false); got != "Path" {
+		t.Fatalf("nameKey no fold = %q", got)
+	}
+	if !Reserved("AGENTHUB_SECRET_KEY") || Reserved("PATH") {
+		t.Fatal("Reserved misclassifies the canonical spelling")
+	}
+	if got, want := Reserved("agenthub_secret_key"), runtime.GOOS == "windows"; got != want {
+		t.Fatalf("Reserved(lower case) = %v, want %v on %s", got, want, runtime.GOOS)
 	}
 }
 

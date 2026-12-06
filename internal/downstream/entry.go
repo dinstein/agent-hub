@@ -30,16 +30,20 @@ func SpecFromEntry(id string, e registry.ServerEntry) (Spec, error) {
 	if err := e.ValidateRuntime(); err != nil {
 		return Spec{}, fmt.Errorf("server %q: %w", id, err)
 	}
+	if err := e.ValidateEnvPassthrough(); err != nil {
+		return Spec{}, fmt.Errorf("server %q: %w", id, err)
+	}
 	spec := Spec{
-		ID:         id,
-		Derive:     mode,
-		Command:    e.Command,
-		Args:       e.Args,
-		Env:        maps.Clone(e.Env),
-		Cwd:        e.Cwd,
-		URL:        e.URL,
-		Headers:    maps.Clone(e.Headers),
-		Provenance: e.Provenance,
+		ID:             id,
+		Derive:         mode,
+		Command:        e.Command,
+		Args:           e.Args,
+		Env:            maps.Clone(e.Env),
+		EnvPassthrough: slices.Clone(e.EnvPassthrough),
+		Cwd:            e.Cwd,
+		URL:            e.URL,
+		Headers:        maps.Clone(e.Headers),
+		Provenance:     e.Provenance,
 	}
 	switch e.TransportName() {
 	case registry.TransportStdio:

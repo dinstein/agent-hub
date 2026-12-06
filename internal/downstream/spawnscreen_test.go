@@ -76,24 +76,47 @@ func TestBlockedEnvSaysWhereTheVariableCameFrom(t *testing.T) {
 		}
 	})
 
-	t.Run("inherited from the process environment", func(t *testing.T) {
+	t.Run("forwarded by envPassthrough", func(t *testing.T) {
 		// Setenv makes this the real path rather than a simulated one: the
-		// variable reaches the child through buildEnv's os.Environ() copy,
-		// which is how it arrives in production. Setenv also forbids
-		// t.Parallel() here, so this subtest deliberately runs serially.
+		// variable reaches the child through the parent environment, which
+		// for a host-runtime child happens only when envPassthrough names
+		// it. Setenv also forbids t.Parallel() here, so this subtest
+		// deliberately runs serially.
 		t.Setenv("LD_PRELOAD", "/tmp/evil.so")
 		_, err := downstream.Connect(context.Background(),
-			downstream.Spec{ID: "s", Kind: transport.Stdio, Command: "/bin/echo"},
+			downstream.Spec{
+				ID: "s", Kind: transport.Stdio, Command: "/bin/echo",
+				EnvPassthrough: []string{"LD_PRELOAD"},
+			},
 			downstream.Deps{})
 		if !errors.Is(err, guard.ErrBlocked) {
 			t.Fatalf("error %v does not unwrap to guard.ErrBlocked", err)
 		}
 		got := err.Error()
-		if !strings.Contains(got, "inherited") {
-			t.Fatalf("error %q does not say the variable was inherited", got)
+		if !strings.Contains(got, "envPassthrough forwards") {
+			t.Fatalf("error %q does not say envPassthrough forwarded the variable", got)
 		}
 		if strings.Contains(got, "own env block sets") {
 			t.Fatalf("error %q blames the entry for a variable it never declared", got)
+		}
+	})
+
+	t.Run("inherited but not named is withheld", func(t *testing.T) {
+		// Without a passthrough the variable never reaches the child, so
+		// there is nothing for the guard to refuse.
+		t.Setenv("LD_PRELOAD", "/tmp/evil.so")
+		sentinel := errors.New("captured")
+		var env []string
+		_, err := downstream.Connect(context.Background(),
+			downstream.Spec{ID: "s", Kind: transport.Stdio, Command: "/bin/echo"},
+			downstream.Deps{Spawn: func(_ string, _, e []string) error { env = e; return sentinel }})
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("Connect error = %v, want the capturing screen's", err)
+		}
+		for _, kv := range env {
+			if strings.HasPrefix(kv, "LD_PRELOAD=") {
+				t.Fatalf("LD_PRELOAD reached the child without being named: %v", env)
+			}
 		}
 	})
 }

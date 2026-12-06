@@ -32,10 +32,6 @@ var (
 	ErrNoRefresher = errors.New("downstream: no token refresher wired")
 )
 
-// envPrefix is stripped from the child environment on spawn
-// (docs/conventions.md#frozen-identifiers: AGENTHUB_* is stripped wholesale for downstreams).
-const envPrefix = "AGENTHUB_"
-
 // DefaultConnectTimeout bounds the first connection (dial + initialize +
 // tools/list). 120s is deliberately generous: npx/uvx launchers with a cold
 // cache can take minutes to first byte.
@@ -87,10 +83,13 @@ type Spec struct {
 	// purpose: a nil value is the only thing that means "host", so a config
 	// asking for isolation can never degrade to a host spawn by defaulting.
 	Docker *transport.DockerConfig
-	// Env entries are overlaid on the parent environment after AGENTHUB_*
-	// stripping. Values may carry ${SECRET_X} placeholders.
+	// Env entries are overlaid on the inherited environment (see buildEnv).
+	// Values may carry ${SECRET_X} placeholders.
 	Env map[string]string
-	Cwd string
+	// EnvPassthrough names parent variables a host-runtime child inherits
+	// beyond secureenv's allowlist (registry `envPassthrough`).
+	EnvPassthrough []string
+	Cwd            string
 
 	// URL is the MCP endpoint for the http and sse transports.
 	URL string
@@ -451,10 +450,10 @@ func (d Deps) dialer() DialFunc {
 }
 
 // dialStdio spawns the child described by spec and speaks stdio to it. The
-// child environment is the parent environment with every AGENTHUB_*
-// variable stripped, overlaid with spec.Env after secret expansion, and its
-// PATH widened to the login shell's if the command cannot be found without
-// that (see widenPATHIfNeeded).
+// child environment is inheritedEnv's share of the parent environment,
+// overlaid with spec.Env after secret expansion, and its PATH widened to the
+// login shell's if the command cannot be found without that (see
+// widenPATHIfNeeded).
 func (d Deps) dialStdio(ctx context.Context, spec Spec) (transport.Transport, error) {
 	if spec.Command == "" {
 		return nil, fmt.Errorf("downstream %q: empty command", spec.ID)
@@ -463,13 +462,23 @@ func (d Deps) dialStdio(ctx context.Context, spec Spec) (transport.Transport, er
 	if err != nil {
 		return nil, err
 	}
-	childEnv := buildEnv(env)
+	logger := boundServerLog(d.Log, spec)
+	inherited, withheld := inheritedEnv(os.Environ(), spec)
+	if len(withheld) > 0 {
+		// Names only — the values are exactly what is being kept from the
+		// child. Debug because it fires on every spawn of every server and
+		// is the normal case; it is the line to look for when a server
+		// misbehaves for want of a variable the operator's shell has.
+		logger.Debug("withheld inherited environment variables from a stdio downstream; "+
+			"name any it needs in the server's envPassthrough",
+			"names", strings.Join(withheld, ","))
+	}
+	childEnv := buildEnv(inherited, env)
 	if spec.Docker == nil {
 		// Host runtime only: the docker path spawns the docker CLI, which
 		// finds itself through transport.DockerBinary's own fallback table.
 		childEnv = widenPATHIfNeeded(childEnv, spec.Command, env, d.LoginPATH)
 	}
-	logger := boundServerLog(d.Log, spec)
 	cfg := transport.StdioConfig{
 		Logger:  logger,
 		Command: spec.Command,
@@ -514,16 +523,18 @@ func (d Deps) dialStdio(ctx context.Context, spec Spec) (transport.Transport, er
 
 	tr, err := transport.SpawnStdio(cfg)
 	if err != nil {
-		return nil, explainBlockedEnv(err, env)
+		return nil, explainBlockedEnv(err, env, spec.EnvPassthrough)
 	}
 	return tr, nil
 }
 
 // explainBlockedEnv finishes a diagnosis spawnguard can only half-answer. The
 // guard is handed one flat environment and reports which variable it refused;
-// it cannot see that childEnv is the agenthub process's own environment with
-// the entry's env block laid over it, so it cannot say which of the two the
-// variable came from. stated is that env block, after secret expansion.
+// it cannot see that childEnv is the inherited share of the agenthub
+// process's own environment with the entry's env block laid over it, so it
+// cannot say which of the two the variable came from. stated is that env
+// block, after secret expansion; passthrough is the entry's envPassthrough,
+// the only way a guarded variable is inherited by a host-runtime child.
 //
 // The distinction is the whole answer. A declared variable is edited out of
 // the registry entry; an inherited one is not in any AgentHub file at all, and
@@ -534,13 +545,18 @@ func (d Deps) dialStdio(ctx context.Context, spec Spec) (transport.Transport, er
 // Everything that is not an env_smuggling block, and every such block that
 // names no variable (env -S is a shape, not a variable), passes through
 // untouched: a wrong provenance claim is worse than none.
-func explainBlockedEnv(err error, stated map[string]string) error {
+func explainBlockedEnv(err error, stated map[string]string, passthrough []string) error {
 	var b *spawnguard.Blocked
 	if !errors.As(err, &b) || b.EnvVar == "" {
 		return err
 	}
 	if _, ok := stated[b.EnvVar]; ok {
 		return fmt.Errorf("%w: this server's own env block sets %s — remove it from the entry", err, b.EnvVar)
+	}
+	key := secureenv.NameKey(b.EnvVar)
+	if slices.ContainsFunc(passthrough, func(n string) bool { return secureenv.NameKey(n) == key }) {
+		return fmt.Errorf("%w: this server's envPassthrough forwards %s from the environment agenthub itself "+
+			"was started in — remove it from envPassthrough", err, b.EnvVar)
 	}
 	return fmt.Errorf("%w: %s is not in this server's env block, so it was inherited from the environment "+
 		"agenthub itself was started in — unset it there (a running gateway keeps the environment its client "+
@@ -570,18 +586,48 @@ func (d Deps) spawnScreen() func(command string, args, env []string) error {
 // a container escape is.
 var defaultSpawnGuard = spawnguard.New(spawnguard.Config{})
 
-// buildEnv assembles the child environment: parent env minus AGENTHUB_*
-// and minus any key overridden by extra, plus extra in sorted key order
-// (deterministic output for a given input).
-func buildEnv(extra map[string]string) []string {
-	base := os.Environ()
+// inheritedEnv returns the share of the parent environment a stdio spawn
+// starts from, and the names of the parent variables it withheld.
+//
+// A host-runtime child is the third-party server itself, so it gets
+// secureenv's allowlist plus the entry's envPassthrough and nothing else.
+// Failure direction: closed. A variable nobody named is withheld, so a server
+// that needs one fails visibly and is fixed by naming it, where the opposite
+// default hands every server the operator's cloud credentials, API tokens
+// and agent sockets without anyone having decided to.
+//
+// The docker runtime spawns the docker CLI, which agenthub trusts, and the
+// container's environment is spec.Env alone (forwarded by name, see
+// transport.BuildDockerRunArgs) — so the CLI keeps the parent environment it
+// needs to reach its daemon (DOCKER_HOST, DOCKER_CONTEXT, DOCKER_CONFIG),
+// minus the reserved AGENTHUB_ prefix, and nothing is reported withheld.
+func inheritedEnv(parent []string, spec Spec) (env, withheld []string) {
+	if spec.Docker == nil {
+		return secureenv.Filter(parent, secureenv.Config{Allow: spec.EnvPassthrough})
+	}
+	env = make([]string, 0, len(parent))
+	for _, kv := range parent {
+		if name, _, _ := strings.Cut(kv, "="); !secureenv.Reserved(name) {
+			env = append(env, kv)
+		}
+	}
+	return env, nil
+}
+
+// buildEnv assembles the child environment: base minus any name overridden
+// by extra, plus extra in sorted key order (deterministic output for a given
+// input). Names compare as the platform compares them (secureenv.NameKey), so
+// an entry's `Path` replaces an inherited PATH on Windows instead of joining
+// it.
+func buildEnv(base []string, extra map[string]string) []string {
+	overridden := make(map[string]struct{}, len(extra))
+	for k := range extra {
+		overridden[secureenv.NameKey(k)] = struct{}{}
+	}
 	out := make([]string, 0, len(base)+len(extra))
 	for _, kv := range base {
-		if strings.HasPrefix(kv, envPrefix) {
-			continue
-		}
 		name, _, _ := strings.Cut(kv, "=")
-		if _, ok := extra[name]; ok {
+		if _, ok := overridden[secureenv.NameKey(name)]; ok {
 			continue
 		}
 		out = append(out, kv)

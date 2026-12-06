@@ -153,28 +153,46 @@ ambiguous write, or roll back a confirmed keyring write when `registryAdd` fails
 ## internal/secrets/secureenv
 
 Pure functions building a hardened environment for a downstream about to be spawned: allowlist
-admission, login-shell PATH capture, proxy-variable userinfo redaction.
+admission, login-shell PATH capture, proxy-variable userinfo redaction. `internal/downstream` calls them
+on every stdio spawn: `Filter` builds a host-runtime child's inherited environment, `LoginPATH` and
+`MergePATH` widen its PATH in `widenPATHIfNeeded`, and `Reserved` strips the docker CLI's.
 
-**Only the PATH half is wired.** `LoginPATH` and `MergePATH` are called from `internal/downstream`'s
-`widenPATHIfNeeded`, so a stdio child whose command cannot be found under the PATH it would be given is
-retried against the login shell's. `Filter`, `Config`, `RedactProxyValue` and `CaptureLoginPATH` have no
-caller outside this package's tests.
+**Deny by default.** A host-runtime child inherits only the allowlist — `PATH`, `HOME`, `TMPDIR`/`TMP`/
+`TEMP`, `USER`, `LOGNAME`, `SHELL`, `TERM`, `TZ`, `LANG`, `LANGUAGE`, `LC_*`, `XDG_*`, and on Windows the
+system and profile directories a process cannot start without (`SYSTEMROOT`, `COMSPEC`, `PATHEXT`,
+`USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, …) — plus the names in the entry's `envPassthrough`, and then
+its own `env` block on top. Everything else in the parent is withheld: cloud credentials, `GITHUB_TOKEN`,
+LLM API keys, `SSH_AUTH_SOCK`. The failure direction is closed on purpose. A server that needs a variable
+nobody named fails visibly and is fixed by naming it (`server add --env-passthrough NAME`, or
+`"envPassthrough": [...]` in `servers.json`); the opposite default handed every third-party server the
+operator's whole shell without anyone deciding to. The withheld **names** — never their values — are
+logged at `debug` on each spawn, under "withheld inherited environment variables", which is the line to
+look for when a server misbehaves for want of a variable.
 
-What a spawned downstream actually receives today is the parent environment minus the `AGENTHUB_`
-prefix, stripped by `internal/downstream`'s own `buildEnv` — a deny list, the opposite shape from the
-allowlist below. Recorded rather than fixed because admitting only the allowlist changes the
-environment of every spawned server, which can break a downstream that reads a variable nobody
-enumerated.
+`envPassthrough` takes exact names only, no patterns, and is refused rather than trimmed when it holds an
+empty name, an `=`, a `*`, whitespace or an `AGENTHUB_` name, or when it sits on an http/sse entry or a
+docker-runtime one. A container's environment is its `env` block and nothing else (forwarded by name,
+`transport.BuildDockerRunArgs`), so the docker CLI process itself keeps the parent environment it needs to
+reach its daemon — `DOCKER_HOST`, `DOCKER_CONTEXT`, `DOCKER_CONFIG` — minus the reserved prefix; that
+environment never reaches the container.
 
-**Deny by default**, in `Filter`, which nothing calls yet. **The `AGENTHUB_` prefix is a hard deny that
-`Config` cannot override**, and that half IS in force, because `internal/downstream` strips the prefix
-itself: the two were designed to stack idempotently and today only the second runs.
+**The `AGENTHUB_` prefix is a hard deny that `Config` cannot override.** It covers our own control
+variables and every `AGENTHUB_SECRET_<KEY>`, on both runtimes. Only the inherited environment is
+filtered: an entry's own `env` block is what the operator wrote for this server and is applied as
+written.
+
+**Names compare case-insensitively on Windows.** `agenthub_secret_key` and `Path` are the variables
+`AGENTHUB_SECRET_KEY` and `PATH` there, so the hard deny, the allowlist, `envPassthrough` and the `env`
+overlay all compare through `NameKey` (upper case on Windows, unchanged elsewhere). Comparing byte for
+byte would let a differently cased reserved name past the deny, and leave an entry's `Path` beside an
+inherited `PATH` instead of replacing it.
 
 **Proxy variables are not forwarded by default**, since proxy endpoints frequently embed credentials.
-With `ForwardProxy` on, values go through `RedactProxyValue`: `NO_PROXY` is a plain host list and passes
-verbatim, a value with no `@` passes verbatim, and a value containing `@` that cannot be positively
-identified and stripped as URL userinfo is **dropped outright**. We never forward a value we cannot
-prove is credential-free.
+Naming one in `envPassthrough` (or `ForwardProxy` in `Config`) forwards it through `RedactProxyValue`:
+`NO_PROXY` is a plain host list and passes verbatim, a value with no `@` passes verbatim, and a value
+containing `@` that cannot be positively identified and stripped as URL userinfo is **dropped outright**.
+We never forward a value we cannot prove is credential-free; a server that needs an authenticated proxy
+gets it through its `env` block with a `${SECRET_X}` placeholder.
 
 **`LoginPATH` is deliberately fail-open.** Processes launched by launchd or systemd inherit a truncated
 PATH, and the login shell's is the one an interactive user actually has. Capture takes the last

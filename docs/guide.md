@@ -290,4 +290,5 @@ restarts. `server ls` grows a `TRACE` column while anything is being traced.
 | a tool disappeared | an allow list took it — `agenthub server tool inspect <exposed-name>` names which layer |
 | a server works in `server test` but not in the client | the client has not been restarted, or its profile does not include that server |
 | `client connect` seems to do nothing | it edits a file; the client reads that file at startup |
+| a local server cannot find a token or setting your shell has | a server started on this machine inherits only `PATH`, `HOME`, temp, locale and its own `env` — name the variable with `server add --env-passthrough NAME` (or `"envPassthrough"` in `servers.json`); with `AGENTHUB_LOG_FILE_LEVEL=debug` the log names every variable it withheld |
 | a legacy `projects` block in `clients.json` | per-project bindings were retired. The block is preserved but inert — it used to narrow, so leaving it does not restrict anything now |

@@ -36,9 +36,12 @@ type ServerRow struct {
 	Command   string            `json:"command,omitempty"`
 	Args      []string          `json:"args,omitempty"`
 	Env       map[string]string `json:"env,omitempty"`
-	Cwd       string            `json:"cwd,omitempty"`
-	URL       string            `json:"url,omitempty"`
-	Headers   map[string]string `json:"headers,omitempty"`
+	// EnvPassthrough mirrors the entry's inherited-variable list, omitted
+	// when empty so the --json output of an entry without one is unchanged.
+	EnvPassthrough []string          `json:"envPassthrough,omitempty"`
+	Cwd            string            `json:"cwd,omitempty"`
+	URL            string            `json:"url,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
 	// OAuth mirrors the entry's login hints. NeedsAuth is deliberately
 	// absent: it is runtime state (a live 401), never configuration.
 	OAuth      *registry.OAuthHint `json:"oauth,omitempty"`
@@ -289,6 +292,7 @@ func (a *App) newServerAddCmd() *cobra.Command {
 		cmdPath      string
 		argv         []string
 		envKV        []string
+		envPass      []string
 		cwd          string
 		url          string
 		transportOpt string
@@ -335,7 +339,7 @@ func (a *App) newServerAddCmd() *cobra.Command {
 
 			var entries []namedEntry
 			if fromStdin {
-				if cmdPath != "" || len(argv) > 0 || len(envKV) > 0 || cwd != "" ||
+				if cmdPath != "" || len(argv) > 0 || len(envKV) > 0 || len(envPass) > 0 || cwd != "" ||
 					url != "" || transportOpt != "" || len(headerKV) > 0 || local ||
 					docker.any() || oauth.any() {
 					e := Usagef("--stdin cannot be combined with the definition flags")
@@ -360,6 +364,7 @@ func (a *App) newServerAddCmd() *cobra.Command {
 					command:   cmdPath,
 					args:      argv,
 					env:       envKV,
+					envPass:   envPass,
 					cwd:       cwd,
 					url:       url,
 					transport: transportOpt,
@@ -407,6 +412,9 @@ func (a *App) newServerAddCmd() *cobra.Command {
 	cmd.Flags().StringVar(&cmdPath, "cmd", "", "program agenthub runs to start the server, e.g. npx")
 	cmd.Flags().StringSliceVar(&argv, "args", nil, "arguments for that program, comma-separated")
 	cmd.Flags().StringArrayVar(&envKV, "env", nil, "environment variable KEY=VALUE (repeatable); write ${SECRET_X} instead of a real secret")
+	cmd.Flags().StringArrayVar(&envPass, "env-passthrough", nil,
+		"name of a variable from agenthub's own environment the server is also given (repeatable); "+
+			"by default it gets only PATH, HOME, temp, locale and the --env values")
 	cmd.Flags().StringVar(&cwd, "cwd", "",
 		"directory the server is started in; for a container that is a path inside it, same as --container-workdir")
 	cmd.Flags().StringVar(&url, "url", "", "address of a server that already runs behind HTTP")
@@ -480,6 +488,7 @@ type addFlags struct {
 	command   string
 	args      []string
 	env       []string
+	envPass   []string
 	cwd       string
 	url       string
 	transport string
@@ -544,6 +553,7 @@ func entryFromFlags(cmd *cobra.Command, f addFlags) (registry.ServerEntry, error
 		entry.Command = f.command
 		entry.Args = f.args
 		entry.Env = env
+		entry.EnvPassthrough = f.envPass
 		entry.Cwd = f.cwd
 		if err := applyDockerFlags(&entry, f.docker, usage); err != nil {
 			return zero, err
@@ -557,8 +567,8 @@ func entryFromFlags(cmd *cobra.Command, f addFlags) (registry.ServerEntry, error
 	if f.url == "" {
 		return zero, usage("the %s transport needs --url", kind)
 	}
-	if f.command != "" || len(f.args) > 0 || len(f.env) > 0 || f.cwd != "" {
-		return zero, usage("--cmd/--args/--env/--cwd apply to the stdio transport only")
+	if f.command != "" || len(f.args) > 0 || len(f.env) > 0 || len(f.envPass) > 0 || f.cwd != "" {
+		return zero, usage("--cmd/--args/--env/--env-passthrough/--cwd apply to the stdio transport only")
 	}
 	headers, err := parseKVFlags("--header", f.headers)
 	if err != nil {
@@ -687,22 +697,23 @@ func (a *App) serverStateForgetters() []confops.StateForgetter {
 
 func rowFor(name string, e registry.ServerEntry) ServerRow {
 	return ServerRow{
-		ID:         name,
-		Transport:  e.TransportName(),
-		Command:    e.Command,
-		Args:       e.Args,
-		Env:        e.Env,
-		Cwd:        e.Cwd,
-		URL:        e.URL,
-		Headers:    e.Headers,
-		OAuth:      e.OAuth,
-		Provenance: e.Provenance,
-		Runtime:    e.Runtime,
-		Docker:     e.Docker,
-		Derive:     e.Derive,
-		Enabled:    e.Enabled,
-		Source:     e.Source,
-		Trace:      e.Trace,
+		ID:             name,
+		Transport:      e.TransportName(),
+		Command:        e.Command,
+		Args:           e.Args,
+		Env:            e.Env,
+		EnvPassthrough: e.EnvPassthrough,
+		Cwd:            e.Cwd,
+		URL:            e.URL,
+		Headers:        e.Headers,
+		OAuth:          e.OAuth,
+		Provenance:     e.Provenance,
+		Runtime:        e.Runtime,
+		Docker:         e.Docker,
+		Derive:         e.Derive,
+		Enabled:        e.Enabled,
+		Source:         e.Source,
+		Trace:          e.Trace,
 	}
 }
 

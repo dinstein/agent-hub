@@ -245,7 +245,9 @@ silently degraded to a host spawn, and this is the only place recording which of
 actually got.
 
 **The child environment is never logged, at any level.** It is the one input holding expanded secrets,
-and never writing them beats redacting them. Command and args go in as one string so `ScrubString` runs
+and never writing them beats redacting them. What is logged, at `debug`, is the **names** of the parent
+variables the allowlist withheld from a host-runtime child ([credentials.md](credentials.md)), because
+"the server needs a variable my shell has" is otherwise invisible. Command and args go in as one string so `ScrubString` runs
 over them: `slog` passes a `[]string` through as an opaque value that no pattern ever sees.
 
 **The handshake line spells the peer's name `server_name`, not `server`.** The bound key is the registry

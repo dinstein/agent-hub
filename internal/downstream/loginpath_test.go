@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 )
 
@@ -107,15 +106,6 @@ func TestWidenPATHIfNeededToleratesAnEmptyCapture(t *testing.T) {
 	got := widenPATHIfNeeded(env, "npx", nil, func() string { return "" })
 	if path, _ := envValueOf(got, "PATH"); path != "/usr/bin" {
 		t.Fatalf("PATH = %q, want it untouched", path)
-	}
-}
-
-func TestBuildEnvStillStripsAgenthubVars(t *testing.T) {
-	t.Setenv("AGENTHUB_DATA_DIR", "/d")
-	for _, kv := range buildEnv(nil) {
-		if strings.HasPrefix(kv, envPrefix) {
-			t.Fatalf("AGENTHUB_ variable leaked to the child: %s", kv)
-		}
 	}
 }
 
