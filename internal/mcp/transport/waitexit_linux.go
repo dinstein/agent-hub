@@ -7,6 +7,9 @@ import (
 	"unsafe"
 )
 
+// exitObservable: waitExit works here.
+const exitObservable = true
+
 const (
 	idPPID   = 1          // P_PID
 	wExited  = 0x00000004 // WEXITED

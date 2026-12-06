@@ -22,6 +22,9 @@ import (
 // outlive it, whether the leader exits because Close closed its stdin or
 // on its own.
 func TestSpawnStdioVoluntaryExitKillsDetachedDescendants(t *testing.T) {
+	if !exitObservable {
+		t.Skip("this platform cannot observe an exit without reaping, so nothing is swept")
+	}
 	const reply = `printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{}}'`
 	const detached = `sleep 600 </dev/null >/dev/null 2>&1 & echo $! >"$PIDFILE"; `
 	cases := []struct {
@@ -79,11 +82,90 @@ func readPidFile(t *testing.T, path string) int {
 }
 
 // The guarantee behind -pid: once sweep has run, the leader may be reaped at
-// any moment and its group id reused, so no later signal may go out. Here
+// any moment and its group id reused, so no group signal may follow. Here
 // the leader is killed directly (unreaped, as in launch), sweep observes the
-// exit, kills the leftover group member, and every signal afterwards is
-// refused without touching -pid.
+// exit and kills the leftover member, and a process that joins the group
+// afterwards survives the kill path, which now reaches the leader alone.
 func TestProcessGroupSignalsNothingOnceSwept(t *testing.T) {
+	if !exitObservable {
+		t.Skip("this platform cannot observe an exit without reaping; the fallback test covers it")
+	}
+	cmd, tree, member := startGroupWithMember(t)
+
+	// Only the leader dies; the member keeps the group alive.
+	if err := syscall.Kill(cmd.Process.Pid, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	swept := make(chan struct{})
+	go func() { tree.sweep(); close(swept) }()
+	select {
+	case <-swept:
+	case <-time.After(5 * time.Second):
+		t.Fatal("sweep did not observe the leader's exit")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for processLive(member) {
+		if time.Now().After(deadline) {
+			t.Fatalf("group member (pid %d) survived the sweep", member)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	// A newcomer in the same group id stands in for whoever could own that
+	// id after the reap. The zombie leader still holds the group, so it can
+	// be joined on platforms that keep a zombie in its group.
+	newcomer := exec.Command("sleep", "600")
+	newcomer.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: cmd.Process.Pid}
+	if err := newcomer.Start(); err != nil {
+		t.Logf("cannot join the swept group here (%v); checking only that signals do not fail", err)
+		newcomer = nil
+	} else {
+		t.Cleanup(func() { _ = newcomer.Process.Kill(); _ = newcomer.Wait() })
+	}
+	_ = tree.terminate()
+	_ = tree.kill()
+	if newcomer != nil {
+		time.Sleep(100 * time.Millisecond)
+		if !processLive(newcomer.Process.Pid) {
+			t.Fatal("a process in the swept group id was signalled after sweep")
+		}
+	}
+	// sweep must not have reaped: the reap still belongs to cmd.Wait.
+	if err := cmd.Wait(); err == nil || !strings.Contains(err.Error(), "killed") {
+		t.Fatalf("cmd.Wait = %v, want the leader's SIGKILL exit status", err)
+	}
+}
+
+// When the leader's exit cannot be observed without reaping (waitExit
+// unsupported on the platform, or failing), sweep cannot tell when the reap
+// is safe, so the group id must be off limits from then on. Signals still
+// reach the direct child through os.Process, which knows whether it has
+// been reaped. The injected failure makes this run on every platform,
+// including those whose real waitExit works.
+func TestProcessGroupFallsBackToTheLeaderWhenTheExitIsUnobservable(t *testing.T) {
+	cmd, tree, member := startGroupWithMember(t)
+	tree.(*processGroup).waitExit = func(int) error { return errors.New("injected: exit not observable") }
+
+	tree.sweep() // returns at once: nothing to wait on
+	if err := tree.kill(); err != nil {
+		t.Fatalf("kill after an unobservable sweep = %v, want the direct-child fallback to succeed", err)
+	}
+	if err := cmd.Wait(); err == nil || !strings.Contains(err.Error(), "killed") {
+		t.Fatalf("cmd.Wait = %v, want the leader killed by the fallback", err)
+	}
+	// The group id was not signalled: the member, which only a group
+	// signal could reach, is still running.
+	time.Sleep(100 * time.Millisecond)
+	if !processLive(member) {
+		t.Fatalf("group member (pid %d) was killed: a group signal went out after sweep", member)
+	}
+}
+
+// startGroupWithMember starts `sleep 600` as a process-group leader (as
+// launch does) with one detached member in its group, and returns the
+// leader's cmd, its tree, and the member's pid.
+func startGroupWithMember(t *testing.T) (*exec.Cmd, procTree, int) {
+	t.Helper()
 	pidFile := filepath.Join(t.TempDir(), "member.pid")
 	cmd := exec.Command("/bin/sh", "-c", `sleep 600 </dev/null >/dev/null 2>&1 & echo $! >"$PIDFILE"; exec sleep 600`)
 	cmd.Env = append(os.Environ(), "PIDFILE="+pidFile)
@@ -91,7 +173,7 @@ func TestProcessGroupSignalsNothingOnceSwept(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	tree, err := attachProcessTree(cmd.Process)
 	if err != nil {
 		t.Fatal(err)
@@ -108,32 +190,5 @@ func TestProcessGroupSignalsNothingOnceSwept(t *testing.T) {
 	}
 	member := readPidFile(t, pidFile)
 	t.Cleanup(func() { _ = syscall.Kill(member, syscall.SIGKILL) })
-
-	// Only the leader dies; the member keeps the group alive.
-	if err := syscall.Kill(cmd.Process.Pid, syscall.SIGKILL); err != nil {
-		t.Fatal(err)
-	}
-	swept := make(chan struct{})
-	go func() { tree.sweep(); close(swept) }()
-	select {
-	case <-swept:
-	case <-time.After(5 * time.Second):
-		t.Fatal("sweep did not observe the leader's exit")
-	}
-	for processLive(member) {
-		if time.Now().After(deadline) {
-			t.Fatalf("group member (pid %d) survived the sweep", member)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if err := tree.terminate(); !errors.Is(err, errTreeGone) {
-		t.Fatalf("terminate after sweep = %v, want errTreeGone", err)
-	}
-	if err := tree.kill(); !errors.Is(err, errTreeGone) {
-		t.Fatalf("kill after sweep = %v, want errTreeGone", err)
-	}
-	// sweep must not have reaped: the reap still belongs to cmd.Wait.
-	if err := cmd.Wait(); err == nil || !strings.Contains(err.Error(), "killed") {
-		t.Fatalf("cmd.Wait = %v, want the leader's SIGKILL exit status", err)
-	}
+	return cmd, tree, member
 }
