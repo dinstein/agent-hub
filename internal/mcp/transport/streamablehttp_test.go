@@ -723,39 +723,45 @@ func TestStreamableHTTP2026SubscriptionsListen(t *testing.T) {
 	}
 }
 
-// TestStreamableHTTPNotificationStreamGivesUpOn405 pins that a server which
-// does not offer the GET stream is not hammered.
-func TestStreamableHTTPNotificationStreamGivesUpOn405(t *testing.T) {
-	var gets int
-	done := make(chan struct{})
-	fs := newFakeServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodDelete {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		if r.Method == http.MethodGet {
-			gets++
-			if gets == 1 {
-				close(done)
+// A server that refuses the GET stream with 405 (it does not offer one) or
+// 400 must not be hammered: the loop stops after one attempt rather than
+// settling into a five-second heartbeat. This drives the real loop rather
+// than the predicate, because the predicate being right is not the same as
+// the loop reading it.
+func TestStreamableHTTPNotificationStreamGivesUp(t *testing.T) {
+	for _, status := range []int{http.StatusMethodNotAllowed, http.StatusBadRequest} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			var gets atomic.Int32
+			done := make(chan struct{})
+			fs := newFakeServer(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodDelete {
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
+				if r.Method == http.MethodGet {
+					if gets.Add(1) == 1 {
+						close(done)
+					}
+					w.WriteHeader(status)
+					return
+				}
+				req := readRequestRPC(t, r)
+				writeJSONRPC(t, w, mcp.NewResponse(req.ID, initResult(t, mcp.ProtocolVersion)))
+			})
+			tr := dialStreamable(t, HTTPConfig{
+				URL:                fs.URL + "/mcp",
+				NotificationStream: true,
+				retryBase:          time.Millisecond,
+			})
+			if _, err := tr.Call(testCtx(t), mcp.MethodInitialize, mcp.InitializeParams{}); err != nil {
+				t.Fatalf("initialize: %v", err)
 			}
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
-		}
-		req := readRequestRPC(t, r)
-		writeJSONRPC(t, w, mcp.NewResponse(req.ID, initResult(t, mcp.ProtocolVersion)))
-	})
-	tr := dialStreamable(t, HTTPConfig{
-		URL:                fs.URL + "/mcp",
-		NotificationStream: true,
-		retryBase:          time.Millisecond,
-	})
-	if _, err := tr.Call(testCtx(t), mcp.MethodInitialize, mcp.InitializeParams{}); err != nil {
-		t.Fatalf("initialize: %v", err)
-	}
-	<-done
-	time.Sleep(50 * time.Millisecond)
-	if gets != 1 {
-		t.Fatalf("GET attempted %d times after 405, want exactly 1", gets)
+			<-done
+			time.Sleep(80 * time.Millisecond)
+			if n := gets.Load(); n != 1 {
+				t.Fatalf("GET attempted %d times after a %d, want exactly 1", n, status)
+			}
+		})
 	}
 }
 
@@ -1095,43 +1101,6 @@ func TestStreamRefusedPermanently(t *testing.T) {
 		if got := streamRefusedPermanently(tc.code); got != tc.want {
 			t.Errorf("streamRefusedPermanently(%d) = %v, want %v", tc.code, got, tc.want)
 		}
-	}
-}
-
-// A 400 must end the loop rather than become a five-second heartbeat. This
-// drives the real loop rather than the predicate, because the predicate
-// being right is not the same as the loop reading it.
-func TestNotificationStreamGivesUpOnBadRequest(t *testing.T) {
-	var gets int
-	done := make(chan struct{})
-	fs := newFakeServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodDelete {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		if r.Method == http.MethodGet {
-			gets++
-			if gets == 1 {
-				close(done)
-			}
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		req := readRequestRPC(t, r)
-		writeJSONRPC(t, w, mcp.NewResponse(req.ID, initResult(t, mcp.ProtocolVersion)))
-	})
-	tr := dialStreamable(t, HTTPConfig{
-		URL:                fs.URL + "/mcp",
-		NotificationStream: true,
-		retryBase:          time.Millisecond,
-	})
-	if _, err := tr.Call(testCtx(t), mcp.MethodInitialize, mcp.InitializeParams{}); err != nil {
-		t.Fatalf("initialize: %v", err)
-	}
-	<-done
-	time.Sleep(80 * time.Millisecond)
-	if gets != 1 {
-		t.Fatalf("GET attempted %d times after a 400, want exactly 1", gets)
 	}
 }
 

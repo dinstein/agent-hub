@@ -146,21 +146,9 @@ func TestLegacyStdioSilentDiscoverFallsBack(t *testing.T) {
 	if err := os.WriteFile(script, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	runAgenthub(t, dataDir, "", "server", "add", "silent", "--cmd", fakemcpBin, "--args", script, "--json")
-	out, _ := runAgenthub(t, dataDir, "", "server", "test", "silent", "--timeout", "12s",
-		"--tool", "echo", "--args", `{"marker":"after-silent-discovery"}`, "--json")
-	var data struct {
-		Version string `json:"protocolVersion"`
-		Call    struct {
-			Text    string `json:"text"`
-			IsError bool   `json:"isError"`
-		} `json:"call"`
-	}
-	if err := json.Unmarshal(lastEnvelope(t, out).Data, &data); err != nil {
-		t.Fatal(err)
-	}
-	if data.Version != "2025-11-25" || data.Call.IsError || !strings.Contains(data.Call.Text, "after-silent-discovery") {
-		t.Fatalf("legacy fallback did not reach the echo tool: %s", out)
+	version, call := serverTestEcho(t, dataDir, "silent", script, "12s", "after-silent-discovery")
+	if version != "2025-11-25" || call.IsError || !strings.Contains(call.Text, "after-silent-discovery") {
+		t.Fatalf("legacy fallback did not reach the echo tool: %s %+v", version, call)
 	}
 }
 
@@ -179,22 +167,33 @@ func TestSlowModernStdioDiscoverySurvivesLegacyFallback(t *testing.T) {
 	if err := os.WriteFile(script, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	runAgenthub(t, dataDir, "", "server", "add", "slow", "--cmd", fakemcpBin, "--args", script, "--json")
-	out, _ := runAgenthub(t, dataDir, "", "server", "test", "slow", "--timeout", "15s",
-		"--tool", "echo", "--args", `{"marker":"after-slow-discovery"}`, "--json")
+	version, call := serverTestEcho(t, dataDir, "slow", script, "15s", "after-slow-discovery")
+	if version != "2026-07-28" || call.IsError || !strings.Contains(call.Text, "after-slow-discovery") {
+		t.Fatalf("late modern discovery did not reach the echo tool: %s %+v", version, call)
+	}
+}
+
+type serverTestCall struct {
+	Text    string `json:"text"`
+	IsError bool   `json:"isError"`
+}
+
+// serverTestEcho adds a fakemcp server driven by script, runs
+// `server test` against its echo tool with marker, and returns the
+// negotiated protocol version and the call result.
+func serverTestEcho(t *testing.T, dataDir, id, script, timeout, marker string) (string, serverTestCall) {
+	t.Helper()
+	runAgenthub(t, dataDir, "", "server", "add", id, "--cmd", fakemcpBin, "--args", script, "--json")
+	out, _ := runAgenthub(t, dataDir, "", "server", "test", id, "--timeout", timeout,
+		"--tool", "echo", "--args", `{"marker":"`+marker+`"}`, "--json")
 	var data struct {
-		Version string `json:"protocolVersion"`
-		Call    struct {
-			Text    string `json:"text"`
-			IsError bool   `json:"isError"`
-		} `json:"call"`
+		Version string         `json:"protocolVersion"`
+		Call    serverTestCall `json:"call"`
 	}
 	if err := json.Unmarshal(lastEnvelope(t, out).Data, &data); err != nil {
 		t.Fatal(err)
 	}
-	if data.Version != "2026-07-28" || data.Call.IsError || !strings.Contains(data.Call.Text, "after-slow-discovery") {
-		t.Fatalf("late modern discovery did not reach the echo tool: %s", out)
-	}
+	return data.Version, data.Call
 }
 
 func TestModernStdioDownstreamRefreshesFromSubscription(t *testing.T) {
