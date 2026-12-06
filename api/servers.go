@@ -124,7 +124,15 @@ type ServerEntry struct {
 	Command   string            `json:"command"`
 	Args      []string          `json:"args"`
 	Env       map[string]string `json:"env"`
-	Cwd       string            `json:"cwd"`
+	// EnvPassthrough names variables of agenthub's own environment a
+	// host-runtime stdio server is also given; by default it inherits only
+	// PATH, HOME, temp directories, locale and identity, plus Env. Exact
+	// names, never AGENTHUB_*; refused on http/sse and docker entries.
+	//
+	// Like every field here it is always encoded, so an Update that leaves it
+	// nil CLEARS a stored list: a form must carry back what it opened with.
+	EnvPassthrough []string `json:"envPassthrough"`
+	Cwd            string   `json:"cwd"`
 	// URL is the endpoint for the http and sse transports.
 	URL string `json:"url"`
 	// Headers are caller-owned request headers (http/sse). The OAuth path

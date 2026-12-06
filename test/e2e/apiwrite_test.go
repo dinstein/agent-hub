@@ -247,3 +247,54 @@ func TestAPIDuplicateNameIsAConflictButNotAStaleView(t *testing.T) {
 		t.Fatalf("the refused create changed the stored entry: %+v", row)
 	}
 }
+
+// TestAPIEditKeepsEnvPassthrough drives the GUI's edit route — Get, change one
+// field, Update the whole entry — over a server whose envPassthrough was set
+// by the CLI. An update is wholesale, so the list survives only because the
+// entry carries it back; and because the GUI can see it, switching to a
+// transport that refuses it clears it instead of failing on a field nobody can
+// see.
+func TestAPIEditKeepsEnvPassthrough(t *testing.T) {
+	dataDir, socket, env := sandbox(t)
+	runAgenthubEnv(t, env, "", "server", "add", "alpha", "--cmd", fakemcpBin,
+		"--env-passthrough", "PROJECT_ROOT", "--json")
+
+	c := startDaemonForAPI(t, dataDir, socket, env)
+	ctx, cancel := apiCtx(t)
+	defer cancel()
+
+	detail, err := c.Servers.Get(ctx, "alpha")
+	if err != nil {
+		t.Fatalf("api Servers.Get: %v", err)
+	}
+	if got := detail.Entry.EnvPassthrough; len(got) != 1 || got[0] != "PROJECT_ROOT" {
+		t.Fatalf("the edit route reads envPassthrough as %v, want [PROJECT_ROOT]", got)
+	}
+
+	// A plain edit: only the arguments change.
+	entry := detail.Entry
+	entry.Args = []string{"--verbose"}
+	if _, err := c.Servers.Update(ctx, api.ServerSpec{ID: "alpha", Entry: entry}, detail.Generation); err != nil {
+		t.Fatalf("api Servers.Update: %v", err)
+	}
+	row := serverByID(t, dataDir, "alpha")
+	if len(row.Args) != 1 || len(row.EnvPassthrough) != 1 || row.EnvPassthrough[0] != "PROJECT_ROOT" {
+		t.Fatalf("after editing only the arguments: %+v, want envPassthrough [PROJECT_ROOT] kept", row)
+	}
+
+	// Switching to http submits the list cleared, as the GUI form does for any
+	// entry that is not a host-runtime stdio one, and the daemon accepts it.
+	detail, err = c.Servers.Get(ctx, "alpha")
+	if err != nil {
+		t.Fatalf("api Servers.Get: %v", err)
+	}
+	entry = detail.Entry
+	entry.Transport, entry.Command, entry.Args = api.TransportHTTP, "", nil
+	entry.URL, entry.EnvPassthrough = "https://mcp.example.com/mcp", nil
+	if _, err := c.Servers.Update(ctx, api.ServerSpec{ID: "alpha", Entry: entry}, detail.Generation); err != nil {
+		t.Fatalf("switching to http with the list cleared was refused: %v", err)
+	}
+	if row := serverByID(t, dataDir, "alpha"); row.Transport != api.TransportHTTP || len(row.EnvPassthrough) != 0 {
+		t.Fatalf("after switching to http: %+v, want an http entry with no envPassthrough", row)
+	}
+}
