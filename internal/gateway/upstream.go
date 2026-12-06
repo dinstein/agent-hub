@@ -497,7 +497,7 @@ func (g *gateway) execTool(ctx context.Context, req *mcp.Request, exposed string
 		return
 	}
 	// The routed tool's definition feeds the token tier gate (annotations;
-	// absent = destructive, fail-closed — see pipeline.ToolTier). rt.Def
+	// absent = destructive, fail-closed — see tier.ToolTier). rt.Def
 	// reads the router's own snapshot rather than re-scanning the server's
 	// live tool table (router.Def's doc: that is exactly why it exists), so
 	// a list_changed refresh that lands between routing and this read cannot

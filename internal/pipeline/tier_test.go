@@ -10,42 +10,8 @@ import (
 
 	"github.com/dinstein/agent-hub/internal/mcp"
 	"github.com/dinstein/agent-hub/internal/pipeline"
+	"github.com/dinstein/agent-hub/internal/tier"
 )
-
-// ToolTier is the derivation the token tier gate, the intent variants and
-// every allowlist UI downstream agree on, so each branch is pinned — in
-// particular the two that look alike and are not: NO annotations object
-// (destructive, fail-closed) versus an EMPTY one (write, docs/architecture.md#what-a-call-passes-through).
-func TestToolTierDerivation(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name        string
-		annotations string
-		want        pipeline.CallerTier
-	}{
-		{"absent", ``, pipeline.TierDestructive},
-		{"null", `null`, pipeline.TierDestructive},
-		{"unparsable", `{"readOnlyHint":`, pipeline.TierDestructive},
-		{"not an object", `"readOnlyHint"`, pipeline.TierDestructive},
-		{"empty object", `{}`, pipeline.TierWrite},
-		{"unrelated fields only", `{"title":"Read a file"}`, pipeline.TierWrite},
-		{"readOnly true", `{"readOnlyHint":true}`, pipeline.TierRead},
-		{"readOnly false", `{"readOnlyHint":false}`, pipeline.TierWrite},
-		{"destructive true", `{"destructiveHint":true}`, pipeline.TierDestructive},
-		{"destructive false", `{"destructiveHint":false}`, pipeline.TierWrite},
-		{"readOnly wins over destructive", `{"readOnlyHint":true,"destructiveHint":true}`, pipeline.TierRead},
-		{"readOnly false plus destructive true", `{"readOnlyHint":false,"destructiveHint":true}`, pipeline.TierDestructive},
-	}
-	for _, tc := range cases {
-		var raw json.RawMessage
-		if tc.annotations != "" {
-			raw = json.RawMessage(tc.annotations)
-		}
-		if got := pipeline.ToolTier(raw); got != tc.want {
-			t.Errorf("%s: ToolTier(%s) = %q, want %q", tc.name, tc.annotations, got, tc.want)
-		}
-	}
-}
 
 // TestTokenTierGateMatrix is the gate's own truth table: no tier passes
 // everything, each tier reaches exactly its rung and below, and the tool's
@@ -55,21 +21,21 @@ func TestTokenTierGateMatrix(t *testing.T) {
 	p := pipeline.New(pipeline.Options{})
 	cases := []struct {
 		name        string
-		caller      pipeline.CallerTier
+		caller      tier.Tier
 		annotations string
 		blocked     bool
 	}{
 		{"no tier authority reaches an unannotated tool", "", ``, false},
-		{"read reaches a read tool", pipeline.TierRead, `{"readOnlyHint":true}`, false},
-		{"read cannot write", pipeline.TierRead, `{"destructiveHint":false}`, true},
-		{"read cannot destroy", pipeline.TierRead, `{"destructiveHint":true}`, true},
-		{"read cannot reach an unannotated tool", pipeline.TierRead, ``, true},
-		{"write reaches a read tool", pipeline.TierWrite, `{"readOnlyHint":true}`, false},
-		{"write reaches a write tool", pipeline.TierWrite, `{}`, false},
-		{"write cannot destroy", pipeline.TierWrite, `{"destructiveHint":true}`, true},
-		{"write cannot reach an unannotated tool", pipeline.TierWrite, ``, true},
-		{"destructive reaches everything", pipeline.TierDestructive, ``, false},
-		{"an unknown tier reaches nothing", pipeline.CallerTier("root"), `{"readOnlyHint":true}`, true},
+		{"read reaches a read tool", tier.Read, `{"readOnlyHint":true}`, false},
+		{"read cannot write", tier.Read, `{"destructiveHint":false}`, true},
+		{"read cannot destroy", tier.Read, `{"destructiveHint":true}`, true},
+		{"read cannot reach an unannotated tool", tier.Read, ``, true},
+		{"write reaches a read tool", tier.Write, `{"readOnlyHint":true}`, false},
+		{"write reaches a write tool", tier.Write, `{}`, false},
+		{"write cannot destroy", tier.Write, `{"destructiveHint":true}`, true},
+		{"write cannot reach an unannotated tool", tier.Write, ``, true},
+		{"destructive reaches everything", tier.Destructive, ``, false},
+		{"an unknown tier reaches nothing", tier.Tier("root"), `{"readOnlyHint":true}`, true},
 	}
 	for _, tc := range cases {
 		var raw json.RawMessage
@@ -97,7 +63,7 @@ func TestTokenTierDenialNeverCallsDownstream(t *testing.T) {
 	called := false
 	_, err := pipeline.New(pipeline.Options{}).Execute(context.Background(), pipeline.CallRequest{
 		Exposed: "srv__rm", ServerID: "srv", RawTool: "rm",
-		CallerTier: pipeline.TierRead,
+		CallerTier: tier.Read,
 		Call: func(context.Context) (*mcp.CallResult, error) {
 			called = true
 			return &mcp.CallResult{}, nil
@@ -127,7 +93,7 @@ func TestDefenceLinesAreDistinguishable(t *testing.T) {
 	})
 	_, err := execute(t, visibleNothing, pipeline.CallRequest{
 		Exposed: "srv__rm", ServerID: srv, RawTool: tool,
-		Annotations: destructive, CallerTier: pipeline.TierRead,
+		Annotations: destructive, CallerTier: tier.Read,
 	})
 	wantBlocked(t, err, pipeline.GateScope, pipeline.CodeScopeDenied)
 
@@ -138,7 +104,7 @@ func TestDefenceLinesAreDistinguishable(t *testing.T) {
 	})
 	_, err = execute(t, visible, pipeline.CallRequest{
 		Exposed: "srv__rm", ServerID: srv, RawTool: tool,
-		Annotations: destructive, CallerTier: pipeline.TierRead,
+		Annotations: destructive, CallerTier: tier.Read,
 	})
 	wantBlocked(t, err, pipeline.GateTokenTier, pipeline.CodeTokenTierDenied)
 
@@ -148,7 +114,7 @@ func TestDefenceLinesAreDistinguishable(t *testing.T) {
 	})
 	if _, err := execute(t, permissive, pipeline.CallRequest{
 		Exposed: "srv__rm", ServerID: srv, RawTool: tool,
-		Annotations: destructive, CallerTier: pipeline.TierDestructive,
+		Annotations: destructive, CallerTier: tier.Destructive,
 	}); err != nil {
 		t.Fatalf("all gates open: err = %v, want nil", err)
 	}
@@ -176,13 +142,13 @@ func TestGoldenTokenTierDenialWording(t *testing.T) {
 	p := pipeline.New(pipeline.Options{})
 	var b strings.Builder
 	for _, tc := range []struct {
-		caller      pipeline.CallerTier
+		caller      tier.Tier
 		annotations string
 	}{
-		{pipeline.TierRead, `{"destructiveHint":true}`},
-		{pipeline.TierRead, `{"destructiveHint":false}`},
-		{pipeline.TierWrite, `{"destructiveHint":true}`},
-		{pipeline.TierWrite, ``},
+		{tier.Read, `{"destructiveHint":true}`},
+		{tier.Read, `{"destructiveHint":false}`},
+		{tier.Write, `{"destructiveHint":true}`},
+		{tier.Write, ``},
 	} {
 		var raw json.RawMessage
 		if tc.annotations != "" {

@@ -137,22 +137,6 @@ func MetaDefsFor(variants bool) []mcp.ToolDef {
 	return out
 }
 
-// MetaNamesFor returns the lazy-mode meta-tool names for a variant setting,
-// in the same order MetaDefsFor emits them.
-//
-// It is the only name-list accessor, on purpose. A sibling that spelled the
-// five names out as a literal used to sit above this one, and a hand-written
-// copy of a frozen list goes stale the first time the list moves — silently,
-// because nothing compares the two. Deriving from MetaDefsFor cannot.
-func MetaNamesFor(variants bool) []string {
-	defs := MetaDefsFor(variants)
-	out := make([]string, 0, len(defs))
-	for _, d := range defs {
-		out = append(out, d.Name)
-	}
-	return out
-}
-
 // IsMetaName reports whether name is RESERVED by the meta surface: the five
 // meta-tools plus the three intent variants (variants.go). It does NOT
 // consider the mode or the variant switch — it answers "is this name

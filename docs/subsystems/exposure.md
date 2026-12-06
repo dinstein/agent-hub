@@ -45,9 +45,8 @@ same provenance, same scope intersection, same `pipeline.Execute`; only the sour
 duplicate and the configured server wins.
 
 **`Catalog` is keyed by RAW tool names only.** It is the snapshot `internal/scope` intersects against;
-exposed names never appear in it. `CatalogOf` skips nil servers, so a vanished server contributes no
-tools and the scope layer treats "does not exist" as "not visible". This `Catalog` and `internal/catalog`
-— the curated server catalogue — are different things.
+exposed names never appear in it. This `Catalog` and `internal/catalog` — the curated server
+catalogue — are different things.
 
 ## internal/discovery
 

@@ -38,9 +38,6 @@ type Session struct {
 	owner string
 }
 
-// Created reports when the session was bound.
-func (s *Session) Created() time.Time { return s.created }
-
 // Reasons a session left the table, as they appear in the closed record.
 const (
 	reasonClosed  = "closed by the client"

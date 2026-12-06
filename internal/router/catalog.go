@@ -1,10 +1,6 @@
 package router
 
-import (
-	"slices"
-
-	"github.com/dinstein/agent-hub/internal/downstream"
-)
+import "slices"
 
 // Catalog is the tool-directory snapshot consumed by internal/scope
 // (docs/subsystems/exposure.md#internalrouter, which is where the rule that
@@ -15,7 +11,7 @@ import (
 // (docs/model.md, invariant 1).
 //
 // Invariant: Servers values are sorted and deduplicated when built through
-// NewCatalog / CatalogOf. A Catalog is an immutable snapshot; callers must
+// NewCatalog. A Catalog is an immutable snapshot; callers must
 // not mutate it after construction.
 type Catalog struct {
 	Servers map[string][]string // serverID -> sorted raw tool names
@@ -32,23 +28,4 @@ func NewCatalog(servers map[string][]string) Catalog {
 		out[id] = slices.Compact(cp)
 	}
 	return Catalog{Servers: out}
-}
-
-// CatalogOf snapshots the current Tools() of live servers. Nil entries are
-// skipped (a vanished server simply contributes nothing — the scope layer
-// treats absence as invisible, which is the closed direction).
-func CatalogOf(servers []*downstream.Server) Catalog {
-	m := make(map[string][]string, len(servers))
-	for _, srv := range servers {
-		if srv == nil {
-			continue
-		}
-		defs := srv.Tools()
-		names := make([]string, 0, len(defs))
-		for _, d := range defs {
-			names = append(names, d.Name)
-		}
-		m[srv.ID()] = names
-	}
-	return NewCatalog(m)
 }

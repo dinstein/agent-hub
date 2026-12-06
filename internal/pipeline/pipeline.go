@@ -38,6 +38,7 @@ import (
 
 	"github.com/dinstein/agent-hub/internal/mcp"
 	"github.com/dinstein/agent-hub/internal/scope"
+	"github.com/dinstein/agent-hub/internal/tier"
 )
 
 // CallFunc performs the routed downstream call (typically a closure over
@@ -62,9 +63,9 @@ type CallRequest struct {
 	// annotations counts as destructive (fail-closed, docs/architecture.md#what-a-call-passes-through).
 	Annotations json.RawMessage
 	// CallerTier is the caller's credential tier ("" = no tier authority,
-	// see CallerTier). The token tier gate compares it against
-	// ToolTier(Annotations).
-	CallerTier CallerTier
+	// see tier.Tier). The token tier gate compares it against
+	// tier.ToolTier(Annotations).
+	CallerTier tier.Tier
 	// Call executes the downstream call once the gates allow it.
 	Call CallFunc
 }

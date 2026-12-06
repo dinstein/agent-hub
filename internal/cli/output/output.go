@@ -72,9 +72,6 @@ func New(out, errOut io.Writer, jsonMode bool) *Printer {
 	return &Printer{out: out, errOut: errOut, jsonMode: jsonMode}
 }
 
-// JSONMode reports whether the printer renders the JSON envelope.
-func (p *Printer) JSONMode() bool { return p.jsonMode }
-
 // Emit renders one successful result from a single data value.
 func (p *Printer) Emit(data Data, warnings ...string) error {
 	if p.jsonMode {

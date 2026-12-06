@@ -52,7 +52,7 @@ an operator wrote down before the client connected — and neither reads the cal
   `Options.Scope` nil, or returning nil, which is the cache-serving mode when the registry is
   unavailable — is decided **before** the call, and it allows: in that state there is no governance
   configuration to enforce.
-- **`tokenTierGate`.** `TierCovers(req.CallerTier, ToolTier(req.Annotations))`, decided by level. Two
+- **`tokenTierGate`.** `tier.Covers(req.CallerTier, tier.ToolTier(req.Annotations))`, decided by level. Two
   closed directions: missing or unparseable annotations count as destructive, and an unrecognized
   `CallerTier` covers nothing. An empty `CallerTier` is the only allow case and is not a hole — it means
   this assembly has no tier authority, which is the stdio gateway serving a human's own session over a

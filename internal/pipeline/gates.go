@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/dinstein/agent-hub/internal/scope"
+	"github.com/dinstein/agent-hub/internal/tier"
 )
 
 // Frozen stage names (docs/architecture.md#what-a-call-passes-through chain order). They key Counters
@@ -144,8 +145,8 @@ func (g *tokenTierGate) Check(_ context.Context, req *CallRequest) error {
 	if req.CallerTier == "" {
 		return nil // no tier authority (stdio: the human's own session)
 	}
-	need := ToolTier(req.Annotations)
-	if TierCovers(req.CallerTier, need) {
+	need := tier.ToolTier(req.Annotations)
+	if tier.Covers(req.CallerTier, need) {
 		return nil
 	}
 	return Blockedf(GateTokenTier, CodeTokenTierDenied,
