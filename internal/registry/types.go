@@ -141,7 +141,18 @@ type ServerEntry struct {
 	Command   string            `json:"command,omitempty"`
 	Args      []string          `json:"args,omitempty"`
 	Env       map[string]string `json:"env,omitempty"`
-	Cwd       string            `json:"cwd,omitempty"`
+	// EnvPassthrough names variables of the environment agenthub itself runs
+	// in that this server's process is also given. A host-runtime stdio
+	// child otherwise inherits only secureenv's allowlist (PATH, HOME, temp
+	// directories, locale, identity) plus Env; everything else in the
+	// parent — cloud credentials, API tokens, SSH_AUTH_SOCK — is withheld.
+	//
+	// Exact names only, no patterns: each name is a decision to hand that
+	// variable to one third-party process. A proxy variable named here
+	// arrives with its userinfo stripped; the AGENTHUB_ prefix is never
+	// forwarded and is refused here rather than silently ignored.
+	EnvPassthrough []string `json:"envPassthrough,omitempty"`
+	Cwd            string   `json:"cwd,omitempty"`
 	// URL is the MCP endpoint for the http and sse transports. Ignored by
 	// stdio.
 	URL string `json:"url,omitempty"`
@@ -278,6 +289,37 @@ func (e ServerEntry) ValidateRuntime() error {
 	default:
 		return fmt.Errorf("unknown runtime %q (want %q or %q)", e.Runtime, RuntimeHost, RuntimeDocker)
 	}
+}
+
+// ValidateEnvPassthrough checks EnvPassthrough: it applies to a host-runtime
+// stdio entry only, and each element must be a single variable name.
+//
+// Failure direction: every malformed list is REFUSED rather than trimmed to
+// its usable part. Dropping a bad name would leave the server failing for a
+// missing variable with nothing saying why; forwarding a pattern-looking name
+// would hand over whatever it happened to match. A container is refused too:
+// its environment is Env and nothing else, so a passthrough list there would
+// name variables the server never receives.
+func (e ServerEntry) ValidateEnvPassthrough() error {
+	if len(e.EnvPassthrough) == 0 {
+		return nil
+	}
+	if e.TransportName() != TransportStdio {
+		return fmt.Errorf("envPassthrough applies to the stdio transport only (this entry is %q)", e.TransportName())
+	}
+	if e.IsDocker() {
+		return fmt.Errorf("envPassthrough applies to the %q runtime only; a container's environment is its env block",
+			RuntimeHost)
+	}
+	for _, name := range e.EnvPassthrough {
+		if name == "" || strings.ContainsFunc(name, func(r rune) bool { return r == '=' || r == '*' || r <= ' ' }) {
+			return fmt.Errorf("envPassthrough entry %q is not a variable name", name)
+		}
+		if strings.HasPrefix(strings.ToUpper(name), "AGENTHUB_") {
+			return fmt.Errorf("envPassthrough entry %q: AGENTHUB_* variables are never passed to a downstream", name)
+		}
+	}
+	return nil
 }
 
 // IsHTTP reports whether the entry uses one of the two HTTP transports.

@@ -260,4 +260,5 @@ agenthub server trace linear off
 | 某个工具消失了 | 是某个白名单拿走的——`agenthub server tool inspect <暴露名>` 会点名是哪一层 |
 | `server test` 好用但客户端里不行 | 客户端没重启，或者它的 profile 不包含这个 server |
 | `client connect` 好像什么都没做 | 它改的是文件；客户端在启动时才读那个文件 |
+| 本机启动的 server 找不到你 shell 里有的 token 或设置 | 本机启动的 server 只继承 `PATH`、`HOME`、临时目录、locale 和它自己的 `env`——用 `server add --env-passthrough NAME`（或 `servers.json` 里的 `"envPassthrough"`）点名放行；设 `AGENTHUB_LOG_FILE_LEVEL=debug` 后日志会列出每个被过滤的变量名 |
 | `clients.json` 里遗留的 `projects` 块 | 按项目绑定已经退役。这个块被保留但完全无效——它过去是用来收紧的，所以留着它不会限制任何东西 |

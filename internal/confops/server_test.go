@@ -115,6 +115,26 @@ func TestValidateServerSpecRefusesEveryBadShape(t *testing.T) {
 			KindUsage, CodeUsage,
 		},
 		{
+			"http with an env passthrough",
+			ServerSpec{ID: "s", Entry: registry.ServerEntry{
+				Transport: registry.TransportHTTP, URL: "https://x/mcp", EnvPassthrough: []string{"A"},
+			}},
+			KindUsage, CodeUsage,
+		},
+		{
+			"env passthrough of a reserved name",
+			ServerSpec{ID: "s", Entry: registry.ServerEntry{Command: "c", EnvPassthrough: []string{"AGENTHUB_SECRET_KEY"}}},
+			KindUsage, CodeUsage,
+		},
+		{
+			"env passthrough on the docker runtime",
+			ServerSpec{ID: "s", Entry: registry.ServerEntry{
+				Command: "c", Runtime: registry.RuntimeDocker, Docker: &registry.DockerRuntime{Image: "alpine"},
+				EnvPassthrough: []string{"A"},
+			}},
+			KindUsage, CodeUsage,
+		},
+		{
 			"unknown runtime",
 			ServerSpec{ID: "s", Entry: registry.ServerEntry{Command: "c", Runtime: "dcoker"}},
 			KindUsage, CodeUsage,

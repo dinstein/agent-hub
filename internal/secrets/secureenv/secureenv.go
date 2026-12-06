@@ -2,19 +2,11 @@
 // processes: allowlist filtering (deny by default),
 // login-shell PATH capture, and proxy-variable userinfo redaction.
 //
-// It exposes pure functions only, and only SOME of them are wired up.
-//
-// LIVE: LoginPATH and MergePATH, called from internal/downstream/spec.go to
-// widen a truncated PATH before a spawn.
-//
-// NOT WIRED: Filter, Config, RedactProxyValue and CaptureLoginPATH have no
-// caller outside this package's own tests. A spawned downstream therefore
-// receives the parent environment minus the AGENTHUB_* prefix, which
-// internal/downstream strips itself (spec.go, envPrefix) — a deny list. The
-// allowlist below and the proxy redaction beside it describe what Filter
-// WOULD admit, not what a downstream currently gets; read them as a design
-// that is built and waiting, not as a filter in force.
-// docs/subsystems/credentials.md records the gap.
+// It exposes pure functions. internal/downstream builds every host-runtime
+// stdio child's environment through Filter, widens its PATH through LoginPATH
+// and MergePATH, and strips the reserved prefix from the docker CLI's own
+// environment through Reserved. docs/subsystems/credentials.md describes the
+// policy.
 package secureenv
 
 import (
@@ -23,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -49,6 +42,23 @@ var defaultAllowNames = map[string]struct{}{
 // default (locale and XDG base directories).
 var defaultAllowPrefixes = []string{"LC_", "XDG_"}
 
+// windowsAllowNames are added to defaultAllowNames on Windows, spelled in
+// upper case because names are compared case-insensitively there. They are
+// what a Windows child needs to start at all: the system directories (a
+// process without SYSTEMROOT cannot load its crypto provider), the command
+// interpreter and executable extensions npx.cmd-style shims are resolved
+// through, and the per-user profile directories npm and pip write under.
+var windowsAllowNames = map[string]struct{}{
+	"SYSTEMROOT": {}, "SYSTEMDRIVE": {}, "WINDIR": {},
+	"COMSPEC": {}, "PATHEXT": {},
+	"USERPROFILE": {}, "USERNAME": {}, "USERDOMAIN": {},
+	"HOMEDRIVE": {}, "HOMEPATH": {},
+	"APPDATA": {}, "LOCALAPPDATA": {}, "PROGRAMDATA": {}, "ALLUSERSPROFILE": {}, "PUBLIC": {},
+	"PROGRAMFILES": {}, "PROGRAMFILES(X86)": {}, "PROGRAMW6432": {},
+	"COMMONPROGRAMFILES": {}, "COMMONPROGRAMFILES(X86)": {}, "COMMONPROGRAMW6432": {},
+	"NUMBER_OF_PROCESSORS": {}, "PROCESSOR_ARCHITECTURE": {}, "OS": {},
+}
+
 // proxyNames are handled specially: denied by default, forwarded with
 // userinfo redaction under Config.ForwardProxy.
 var proxyNames = map[string]struct{}{
@@ -60,14 +70,36 @@ var proxyNames = map[string]struct{}{
 
 // deniedPrefix is stripped unconditionally, even when allowlisted via
 // Config (fail-closed: our own control variables must never leak into a
-// downstream). This stacks with the identical strip in
-// internal/downstream.
+// downstream).
 const deniedPrefix = "AGENTHUB_"
+
+// windows selects case-insensitive name comparison. Windows environment
+// names are case-insensitive — `agenthub_secret_key` and `Path` are the
+// variables AGENTHUB_SECRET_KEY and PATH — so comparing them byte for byte
+// would let a differently cased reserved name past the hard deny.
+var windows = runtime.GOOS == "windows"
+
+// NameKey returns the form under which name is compared: upper case on
+// Windows, unchanged elsewhere. Two names with the same key are one variable
+// to the operating system.
+func NameKey(name string) string { return nameKey(name, windows) }
+
+func nameKey(name string, fold bool) string {
+	if fold {
+		return strings.ToUpper(name)
+	}
+	return name
+}
+
+// Reserved reports whether name carries the AGENTHUB_ prefix, which no
+// downstream is ever given. Case-insensitive on Windows.
+func Reserved(name string) bool { return strings.HasPrefix(NameKey(name), deniedPrefix) }
 
 // Config customizes Filter beyond the built-in allowlist.
 type Config struct {
 	// Allow adds exact variable names to the allowlist (per-server
-	// config).
+	// config). A proxy variable named here is forwarded the way
+	// ForwardProxy forwards it — userinfo stripped — and never verbatim.
 	Allow []string
 	// AllowPrefixes adds name prefixes to the allowlist.
 	AllowPrefixes []string
@@ -79,54 +111,83 @@ type Config struct {
 }
 
 // Filter returns the subset of environ ("KEY=value" entries) that passes
-// the allowlist, preserving order. Deny by default: anything not
-// explicitly allowed is dropped.
-func Filter(environ []string, cfg Config) []string {
+// the allowlist, preserving order, and the names of the entries it dropped.
+// Deny by default: anything not explicitly allowed is dropped.
+//
+// dropped lists names only, never values, so it can be logged. It leaves out
+// malformed entries and the reserved AGENTHUB_ prefix: the first name nothing
+// and the second is stripped from every downstream, so neither is a
+// variable an operator could have expected to reach one.
+//
+// Names compare case-insensitively on Windows (see NameKey).
+func Filter(environ []string, cfg Config) (kept, dropped []string) {
+	return filter(environ, cfg, windows)
+}
+
+func filter(environ []string, cfg Config, fold bool) (kept, dropped []string) {
 	extra := make(map[string]struct{}, len(cfg.Allow))
 	for _, n := range cfg.Allow {
-		extra[n] = struct{}{}
+		extra[nameKey(n, fold)] = struct{}{}
 	}
-	out := make([]string, 0, len(environ))
+	prefixes := make([]string, 0, len(cfg.AllowPrefixes))
+	for _, p := range cfg.AllowPrefixes {
+		if p != "" {
+			prefixes = append(prefixes, nameKey(p, fold))
+		}
+	}
+	kept = make([]string, 0, len(environ))
 	for _, kv := range environ {
 		name, val, ok := strings.Cut(kv, "=")
 		if !ok || name == "" {
 			continue
 		}
-		if strings.HasPrefix(name, deniedPrefix) {
+		key := nameKey(name, fold)
+		if strings.HasPrefix(key, deniedPrefix) {
 			continue // hard deny, not overridable
 		}
-		if _, isProxy := proxyNames[name]; isProxy {
-			if !cfg.ForwardProxy {
+		if _, isProxy := proxyNames[key]; isProxy {
+			_, named := extra[key]
+			if !cfg.ForwardProxy && !named {
+				dropped = append(dropped, name)
 				continue
 			}
 			red, ok := RedactProxyValue(name, val)
 			if !ok {
-				continue // fail-closed: unredactable credential-bearing value is dropped
+				// fail-closed: unredactable credential-bearing value is dropped
+				dropped = append(dropped, name)
+				continue
 			}
-			out = append(out, name+"="+red)
+			kept = append(kept, name+"="+red)
 			continue
 		}
-		if allowed(name, extra, cfg.AllowPrefixes) {
-			out = append(out, kv)
+		if allowed(key, extra, prefixes, fold) {
+			kept = append(kept, kv)
+			continue
 		}
+		dropped = append(dropped, name)
 	}
-	return out
+	return kept, dropped
 }
 
-func allowed(name string, extra map[string]struct{}, extraPrefixes []string) bool {
-	if _, ok := defaultAllowNames[name]; ok {
+// allowed reports whether key — already in its comparison form, as are extra
+// and extraPrefixes — passes the allowlist.
+func allowed(key string, extra map[string]struct{}, extraPrefixes []string, fold bool) bool {
+	if _, ok := defaultAllowNames[key]; ok {
 		return true
 	}
-	if _, ok := extra[name]; ok {
+	if _, ok := windowsAllowNames[key]; ok && fold {
+		return true
+	}
+	if _, ok := extra[key]; ok {
 		return true
 	}
 	for _, p := range defaultAllowPrefixes {
-		if strings.HasPrefix(name, p) {
+		if strings.HasPrefix(key, p) {
 			return true
 		}
 	}
 	for _, p := range extraPrefixes {
-		if p != "" && strings.HasPrefix(name, p) {
+		if strings.HasPrefix(key, p) {
 			return true
 		}
 	}

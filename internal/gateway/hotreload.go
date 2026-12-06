@@ -294,7 +294,7 @@ func specEqual(a, b downstream.Spec) bool {
 		a.Provenance != b.Provenance {
 		return false
 	}
-	if !slices.Equal(a.Args, b.Args) {
+	if !slices.Equal(a.Args, b.Args) || !slices.Equal(a.EnvPassthrough, b.EnvPassthrough) {
 		return false
 	}
 	if !maps.Equal(a.Env, b.Env) || !maps.Equal(a.Headers, b.Headers) {

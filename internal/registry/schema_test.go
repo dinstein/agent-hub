@@ -379,3 +379,34 @@ func TestValidateRuntimeFailsClosed(t *testing.T) {
 		})
 	}
 }
+
+// TestValidateEnvPassthroughFailsClosed: a list the spawner cannot honour
+// exactly — a pattern, a reserved name, a transport or runtime that inherits
+// nothing from it — is refused rather than trimmed to what it can use.
+func TestValidateEnvPassthroughFailsClosed(t *testing.T) {
+	docker := &DockerRuntime{Image: "a"}
+	cases := []struct {
+		name    string
+		entry   ServerEntry
+		wantErr bool
+	}{
+		{"absent", ServerEntry{Command: "npx"}, false},
+		{"names", ServerEntry{Command: "npx", EnvPassthrough: []string{"GITHUB_TOKEN", "ProgramFiles(x86)"}}, false},
+		{"empty name", ServerEntry{Command: "npx", EnvPassthrough: []string{""}}, true},
+		{"assignment", ServerEntry{Command: "npx", EnvPassthrough: []string{"A=b"}}, true},
+		{"pattern", ServerEntry{Command: "npx", EnvPassthrough: []string{"AWS_*"}}, true},
+		{"whitespace", ServerEntry{Command: "npx", EnvPassthrough: []string{"A B"}}, true},
+		{"reserved", ServerEntry{Command: "npx", EnvPassthrough: []string{"AGENTHUB_SECRET_KEY"}}, true},
+		{"reserved any case", ServerEntry{Command: "npx", EnvPassthrough: []string{"agenthub_secret_key"}}, true},
+		{"http transport", ServerEntry{Transport: TransportHTTP, URL: "https://x", EnvPassthrough: []string{"A"}}, true},
+		{"docker runtime", ServerEntry{Command: "npx", Runtime: RuntimeDocker, Docker: docker, EnvPassthrough: []string{"A"}}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.entry.ValidateEnvPassthrough()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("ValidateEnvPassthrough = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}
