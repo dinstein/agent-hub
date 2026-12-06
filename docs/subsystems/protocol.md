@@ -316,13 +316,32 @@ unix (`Setpgid`) and is assigned to a Job Object with `KILL_ON_JOB_CLOSE` on Win
 signal and terminates the job at once), then `reapGrace = 1s` for EOF. If EOF still has not arrived,
 a descendant escaped the tree (it setsid'd, or started before the job was attached), and `Close` closes
 the stdout read end itself. `cmd.WaitDelay` bounds the reap's wait for a stderr pipe the same kind of
-descendant holds. Every wait has a deadline, so `Close` returns within `closeBound`. If a tree cannot be
-attached, the kill falls back to the direct child alone rather than refusing a server that has already
-started. The trade: a signal sent to the parent's group (`daemon stop --force` on unix) no longer
-reaches these children. They lose stdin when the parent dies, which ends any server that honours EOF.
-On Windows, closing the job handle, which the kernel also does if the parent dies, kills what is left.
-The docker spawner keeps killing the docker CLI alone. Its workload is the container, which cleanup
-removes. It does share the bounded read-end close and `WaitDelay`.
+descendant holds. Every wait has a deadline, so `Close` returns within `closeBound = 8s`. If a tree
+cannot be attached, the kill falls back to the direct child alone rather than refusing a server that has
+already started. The trade: a signal sent to the parent's group (`daemon stop --force` on unix) no
+longer reaches these children. They lose stdin when the parent dies, which ends any server that honours
+EOF. On Windows, closing the job handle, which the kernel also does if the parent dies, kills what is
+left.
+
+**A voluntary exit ends the tree too, and the group id is never signalled after the reap.** When the
+leader exits on its own, or on stdin EOF from `Close`, a descendant that let go of stdout and stderr
+holds nothing open, so no escalation runs. On unix the reaper therefore sweeps the group between stdout
+EOF and `cmd.Wait`. It waits for the leader's exit without reaping it (`waitid(WNOWAIT)` on Linux, a
+kqueue `NOTE_EXIT` event on macOS and the BSDs), sends SIGKILL to the group, and marks the tree gone.
+SIGKILL rather than a polite signal: the leader is gone, so nothing is left to stop the leftovers, and
+a grace period would charge every exit. A zombie's pid cannot be reused, nor can the group id equal to
+it, so `-pid` names this group exactly while the leader is unreaped. The sweep marks the tree gone
+before the reap starts, and every signal checks that mark under the same lock, so no signal reaches a
+group id after it is freed. Where the exit cannot be observed without reaping, nothing is swept and the
+kill path stays as it is. On Windows the job handle names the tree, so there is no reuse to guard, and
+closing it kills the rest.
+
+**The docker spawner kills the docker CLI alone and bounds `Close` at `dockerCloseBound = 11s`.** The
+workload is the container, which cleanup removes after the reap with `docker rm --force` under
+`dockerStopGrace = 5s`. The CLI has no polite stop, so its kill path skips `termGrace`, and the end-to-end
+bound is `killGrace + reapGrace + WaitDelay + dockerStopGrace`. The removal is deliberately kept out of
+`closeBound`'s budget. It is what stops a container whose CLI had to be killed, and cutting it short in
+exactly that case would leave the container running.
 
 **`StdioConfig.Command` is resolved against `StdioConfig.Env`'s PATH, not this process's.**
 `exec.Command` resolves through the calling process's PATH while `cmd.Env` is only handed to the child.

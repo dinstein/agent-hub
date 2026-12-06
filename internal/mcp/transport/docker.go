@@ -78,6 +78,14 @@ const (
 // daemon must not hold a gateway shutdown hostage.
 const dockerStopGrace = 5 * time.Second
 
+// dockerCloseBound is the longest Close can block for a docker child, end to
+// end. The CLI has no polite stop, so escalate skips termGrace; the removal
+// runs after the reap and is bounded by dockerStopGrace on its own context.
+// It is not squeezed into closeBound's budget on purpose: the removal is
+// what stops a container whose CLI had to be killed, and cutting it short
+// in exactly that case would leave the container running.
+const dockerCloseBound = killGrace + reapGrace + waitDelay + dockerStopGrace
+
 // Mount is one explicitly declared host directory exposed to the container.
 // Read-only is the default: Write is opt-in per mount, so a config that
 // forgets to think about it lands on the safe side.
