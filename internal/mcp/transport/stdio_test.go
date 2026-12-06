@@ -141,3 +141,60 @@ func TestSpawnStdioSpawnFailureIsUnavailable(t *testing.T) {
 		t.Fatalf("err = %v, want ClassUnavailable spawn failure", err)
 	}
 }
+
+// stuckTree is a process tree that ignores every signal: what escalate sees
+// when a descendant escaped the tree and holds stdout.
+type stuckTree struct{ terms, kills int }
+
+func (s *stuckTree) terminate() error { s.terms++; return nil }
+func (s *stuckTree) kill() error      { s.kills++; return nil }
+func (*stuckTree) release()           {}
+
+// closerFunc adapts a func to io.Closer.
+type closerFunc func() error
+
+func (f closerFunc) Close() error { return f() }
+
+// escalate's last step is its bound: with signals that change nothing, it
+// sends SIGTERM, then SIGKILL, then closes the stdout read end — which is
+// what ends the read loop and lets the reap (procDone) happen.
+func TestEscalateClosesStdoutWhenTheTreeIgnoresSignals(t *testing.T) {
+	t.Parallel()
+	tree := &stuckTree{}
+	procDone := make(chan struct{})
+	stdout := closerFunc(func() error { close(procDone); return nil })
+
+	start := time.Now()
+	escalate(tree, stdout, procDone)
+	if tree.terms != 1 || tree.kills != 1 {
+		t.Fatalf("terminate %d / kill %d times, want 1 / 1", tree.terms, tree.kills)
+	}
+	if took := time.Since(start); took < termGrace+reapGrace {
+		t.Fatalf("escalate returned after %v, before termGrace+reapGrace", took)
+	}
+}
+
+// A tree with no polite signal (Windows, the docker CLI) goes straight to
+// the kill: no termGrace is spent.
+func TestEscalateSkipsTermGraceWithoutAPoliteSignal(t *testing.T) {
+	t.Parallel()
+	procDone := make(chan struct{})
+	killed := false
+	tree := killTree(func() error { killed = true; close(procDone); return nil })
+
+	start := time.Now()
+	escalate(tree, closerFunc(func() error { return nil }), procDone)
+	if !killed {
+		t.Fatal("tree not killed")
+	}
+	if took := time.Since(start); took >= termGrace {
+		t.Fatalf("escalate spent %v, want no termGrace", took)
+	}
+}
+
+// killTree is a tree whose only signal is kill.
+type killTree func() error
+
+func (killTree) terminate() error { return errNoPoliteStop }
+func (k killTree) kill() error    { return k() }
+func (killTree) release()         {}

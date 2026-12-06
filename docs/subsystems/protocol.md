@@ -301,11 +301,28 @@ semaphore blocks stream reading when full, making a flooding peer slow itself do
 
 **stdio's process reaping follows a strict order.** `os/exec`'s pipe contract requires `cmd.Wait` not to
 precede stdout being fully read, so reaping hangs off the end of the read loop. `Close` fails all
-pending calls, closes stdin, waits `killGrace = 3s`, kills on timeout, then cleans up. The process is
+pending calls, closes stdin, waits `killGrace = 3s`, escalates on timeout, then cleans up. The process is
 always reaped. `Stderr()` waits for that reap once the transport is known dead: `exec` copies stderr on
 its own goroutine and only `cmd.Wait` guarantees the copy finished, so reading the ring early yields an
 empty tail exactly when it matters most. The trigger is `failedErr`, not `readDone`, because a child
 that dies instantly breaks the pipe before the read loop reaches EOF.
+
+**A host stdio child gets a process tree of its own, and the kill reaches all of it.** `npx` starts
+`node`, `uvx` starts `python`, `sh -c` starts anything, and every descendant inherits stdout. A kill
+that reaches only the direct child leaves them running and the read loop waiting for an EOF that never
+comes: `Close` blocks forever and the descendants are orphaned. The child is a process-group leader on
+unix (`Setpgid`) and is assigned to a Job Object with `KILL_ON_JOB_CLOSE` on Windows. The escalation after
+`killGrace` is SIGTERM to the group, `termGrace = 2s`, SIGKILL to the group (Windows has no polite
+signal and terminates the job at once), then `reapGrace = 1s` for EOF. If EOF still has not arrived,
+a descendant escaped the tree (it setsid'd, or started before the job was attached), and `Close` closes
+the stdout read end itself. `cmd.WaitDelay` bounds the reap's wait for a stderr pipe the same kind of
+descendant holds. Every wait has a deadline, so `Close` returns within `closeBound`. If a tree cannot be
+attached, the kill falls back to the direct child alone rather than refusing a server that has already
+started. The trade: a signal sent to the parent's group (`daemon stop --force` on unix) no longer
+reaches these children. They lose stdin when the parent dies, which ends any server that honours EOF.
+On Windows, closing the job handle, which the kernel also does if the parent dies, kills what is left.
+The docker spawner keeps killing the docker CLI alone. Its workload is the container, which cleanup
+removes. It does share the bounded read-end close and `WaitDelay`.
 
 **`StdioConfig.Command` is resolved against `StdioConfig.Env`'s PATH, not this process's.**
 `exec.Command` resolves through the calling process's PATH while `cmd.Env` is only handed to the child.
