@@ -265,9 +265,9 @@ healthy server nobody called.
 for a derivation, the instance key. Since `Spec.ID` does not change under derivation, without the second
 field four derivations write four connections' worth of lines under one `server` value.
 
-**Every rung of the refresh ladder says which one it stopped on**, at Debug. It used to end each rung in
-a silent `return resp, nil`, so a 401 could not be told apart from "we never tried", "the refresh broke"
-and "the fresh credential was refused too" — three fixes behind one symptom. The refusal branch is one
+**Every rung of the refresh ladder says which one it stopped on**, at Debug. A silent `return resp, nil`
+would leave a 401 indistinguishable from "we never tried", "the refresh broke" and "the fresh credential
+was refused too" — three fixes behind one symptom. The refusal branch is one
 condition in code and three answers to a reader, so it is reported as three. The replay line carries both
 statuses, because a replay that comes back 401 again sends people to the vault when the problem is scope
 or audience.

@@ -211,10 +211,10 @@ shorter word, and with a coverage floor in force `searching the web` found nothi
 toward merging (`state` and `station` both reduce to `stat`), which is why a stem match scores as a prefix
 match and never names a tool. Non-ASCII tokens are not stemmed.
 
-**Scripts written without spaces are matched by bigrams, with no dictionary** (`cjk.go`). Han,
-Hiragana, Katakana and Hangul runs used to be one token each, so `帮我截个图` was looked for whole and found
-nothing, and a Chinese description was reachable only by a query equal to one entire run between its
-punctuation. Now `tokenize` splits where such a script meets another (`截图screenshot` is two tokens); a
+**Scripts written without spaces are matched by bigrams, with no dictionary** (`cjk.go`). Taken as one
+token per Han, Hiragana, Katakana or Hangul run, `帮我截个图` would be looked for whole and find nothing,
+and a Chinese description would be reachable only by a query equal to one entire run between its
+punctuation. So `tokenize` splits where such a script meets another (`截图screenshot` is two tokens); a
 query run is cut at function runes (`stopRunes`: 我, 帮, 个, を …) into pieces, and okurigana — a
 hiragana run after kanji or katakana — is dropped, so `撮って` in a query meets `撮る` in a description
 through `撮`; the index holds every rune
@@ -259,9 +259,9 @@ full description, and the rest carry a 140-byte summary — a byte bound rather 
 what is defended is a token budget and only a byte bound also holds for CJK, with truncation landing on a
 rune boundary. The `lossy` flag is the pointer to "a describe round trip will tell you something new".
 
-**A miss names what exists, as search material** (`missReply`). A search that matches nothing used to
-answer one line pointing at `status`: a round trip that returns counts alone, while an agent told only
-"nothing matched" gives up or calls whatever it guessed. The reply now says not to call a tool only
+**A miss names what exists, as search material** (`missReply`). A pointer at `status` would cost a round
+trip that returns counts alone, and an agent told only "nothing matched" gives up or calls whatever it
+guessed. The reply says not to call a tool only
 because its name sounds close, then lists each visible server with its tool count and as many **raw**
 tool names as fit — never exposed names, so nothing in it invites building a handle by hand. Servers come
 in sorted order, each given an equal share of the bytes still unspent (a short server's leftover passes

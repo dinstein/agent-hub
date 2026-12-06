@@ -42,9 +42,9 @@ into `Usagef`, typed argument validators replace cobra's, and every group uses `
 command".
 
 **The help-flag hole has two doors, and closing one is not closing it.** cobra answers a help flag *before*
-`RunE`, so `agenthub secret get --help` printed the group's page and exited 0 — the answer a real
-subcommand gives, making a nonexistent command look like one that exists — and `agenthub help secret get`
-is the same question spelled differently. `helpRequest` reduces both to one path, scoped to that hole
+`RunE`, so left alone `agenthub secret get --help` would print the group's page and exit 0 — the answer
+a real subcommand gives, making a nonexistent command look like one that exists — and `agenthub help
+secret get` is the same question spelled differently. `helpRequest` reduces both to one path, scoped to that hole
 alone, and a test walks the tree from the other side in all three spellings, because a check running before
 cobra could break `--help` everywhere.
 

@@ -260,8 +260,8 @@ happens before anything is opened → mutate inside `registry.Store.Update`, aga
 under the cross-process lock → return the post-commit generation. The precondition comparison happens
 inside that lock and before the mutation, so there is no window between comparing and writing.
 
-**Every precondition in the tree is that strong one.** A weaker form compared against a snapshot outside
-any lock, and it went with the surface it served. The writes whose subject is genuinely elsewhere —
+**Every precondition in the tree is that strong one.** None compares against a snapshot outside the
+lock. The writes whose subject is genuinely elsewhere —
 secrets, skills, tokens — take no precondition at all rather than an advisory one: a guard that catches
 "your view is stale" but not "something moved under me" is the shape a reader trusts for the second thing.
 
@@ -377,10 +377,11 @@ to create it. `--insecure-loopback` is the only escape hatch and is narrower tha
 address always requires a token, and the "registered clients" path authorizes a loopback bind only, because
 entries in `clients.json` are configuration, not credentials.
 
-**The escape hatch is judged before anything can authorize the bind, and refused rather than ignored.** It
-used to live only in the last-resort branch of the switch, so a configured token returned first and
-`--http-addr 0.0.0.0:7777 --http-allow-remote --insecure-loopback` never looked at the flag — while passing
-it to the authenticator, which answered **every unauthenticated LAN request at the destructive tier**.
+**The escape hatch is judged before anything can authorize the bind, and refused rather than ignored.**
+Judged only in the last-resort branch of the switch, a configured token would return first and
+`--http-addr 0.0.0.0:7777 --http-allow-remote --insecure-loopback` would never look at the flag — while
+passing it to the authenticator, which would answer **every unauthenticated LAN request at the
+destructive tier**.
 
 **The channel is not encrypted, and a non-loopback bind is told so.** This package terminates no TLS, so
 the credential everything above insists on crosses the network in the clear. Terminating TLS is

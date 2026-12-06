@@ -198,8 +198,9 @@ that retried twice appeared as three exchanges belonging to nobody.
 
 **Every upstream request is recorded, not only the ones that route.** `initialize`, `tools/list`,
 `ping` and `server/discover` each leave a `received`/`finished` pair with no `routed` between them. The
-first question anybody brings to the ledger is whether a client reached the hub at all, and a session
-that connected and then went quiet used to leave exactly the trace of one that never connected. A
+first question anybody brings to the ledger is whether a client reached the hub at all, and recording
+only routed calls would leave a session that connected and went quiet looking exactly like one that
+never connected. A
 `tools/list` result is worth having for its own sake: it is the catalogue the hub showed that client,
 which nothing else can reconstruct once the configuration moves.
 
