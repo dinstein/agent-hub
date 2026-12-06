@@ -315,7 +315,7 @@ func (s *ServersService) Create(
 ) (ServerWrite, error) {
 	var out ServerWrite
 	// ServerSpec IS the create body: {"id":…,"entry":{…}}.
-	err := s.c.doWrite(ctx, http.MethodPost, "/servers", nil, expectedGeneration, spec, &out)
+	err := s.c.doWrite(ctx, http.MethodPost, "/servers", expectedGeneration, spec, &out)
 	return out, err
 }
 
@@ -342,7 +342,7 @@ func (s *ServersService) Patch(
 	ctx context.Context, id string, entry json.RawMessage, expectedGeneration uint64,
 ) (ServerWrite, error) {
 	var out ServerWrite
-	err := s.c.doWrite(ctx, http.MethodPatch, "/servers/"+url.PathEscape(id), nil,
+	err := s.c.doWrite(ctx, http.MethodPatch, "/servers/"+url.PathEscape(id),
 		expectedGeneration, ServerPatch{Entry: entry}, &out)
 	return out, err
 }
@@ -355,7 +355,7 @@ func (s *ServersService) Patch(
 // layers' effective sets as a side effect of a delete.
 func (s *ServersService) Delete(ctx context.Context, id string, expectedGeneration uint64) (ServerWrite, error) {
 	var out ServerWrite
-	err := s.c.doWrite(ctx, http.MethodDelete, "/servers/"+url.PathEscape(id), nil, expectedGeneration, nil, &out)
+	err := s.c.doWrite(ctx, http.MethodDelete, "/servers/"+url.PathEscape(id), expectedGeneration, nil, &out)
 	return out, err
 }
 

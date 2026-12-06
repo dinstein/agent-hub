@@ -141,7 +141,7 @@ func (s *ScopeService) Set(
 	ctx context.Context, client string, b ClientBinding, expectedGeneration uint64,
 ) (ScopeWrite, error) {
 	var out ScopeWrite
-	err := s.c.doWrite(ctx, http.MethodPut, "/scope/"+url.PathEscape(client), nil, expectedGeneration, b, &out)
+	err := s.c.doWrite(ctx, http.MethodPut, "/scope/"+url.PathEscape(client), expectedGeneration, b, &out)
 	return out, err
 }
 
@@ -149,6 +149,6 @@ func (s *ScopeService) Set(
 // active profile.
 func (s *ScopeService) Clear(ctx context.Context, client string, expectedGeneration uint64) (ScopeWrite, error) {
 	var out ScopeWrite
-	err := s.c.doWrite(ctx, http.MethodDelete, "/scope/"+url.PathEscape(client), nil, expectedGeneration, nil, &out)
+	err := s.c.doWrite(ctx, http.MethodDelete, "/scope/"+url.PathEscape(client), expectedGeneration, nil, &out)
 	return out, err
 }

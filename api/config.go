@@ -128,7 +128,7 @@ func (s *ConfigService) Set(
 	ctx context.Context, key, value string, expectedGeneration uint64,
 ) (ConfigWrite, error) {
 	var out ConfigWrite
-	err := s.c.doWrite(ctx, http.MethodPut, "/config/"+url.PathEscape(key), nil,
+	err := s.c.doWrite(ctx, http.MethodPut, "/config/"+url.PathEscape(key),
 		expectedGeneration, configSetBody{Value: value}, &out)
 	return out, err
 }

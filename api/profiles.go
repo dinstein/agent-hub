@@ -207,7 +207,7 @@ func (s *ProfilesService) Create(
 	ctx context.Context, name string, servers *[]string, expectedGeneration uint64,
 ) (ProfileWrite, error) {
 	var out ProfileWrite
-	err := s.c.doWrite(ctx, http.MethodPost, "/profiles", nil, expectedGeneration,
+	err := s.c.doWrite(ctx, http.MethodPost, "/profiles", expectedGeneration,
 		profileCreateBody{Name: name, Servers: servers}, &out)
 	return out, err
 }
@@ -218,7 +218,7 @@ func (s *ProfilesService) Update(
 	ctx context.Context, name string, patch ProfilePatch, expectedGeneration uint64,
 ) (ProfileWrite, error) {
 	var out ProfileWrite
-	err := s.c.doWrite(ctx, http.MethodPatch, "/profiles/"+url.PathEscape(name), nil,
+	err := s.c.doWrite(ctx, http.MethodPatch, "/profiles/"+url.PathEscape(name),
 		expectedGeneration, patch, &out)
 	return out, err
 }
@@ -258,7 +258,7 @@ func (s *ProfilesService) Delete(
 	ctx context.Context, name string, expectedGeneration uint64,
 ) (ProfileWrite, error) {
 	var out ProfileWrite
-	err := s.c.doWrite(ctx, http.MethodDelete, "/profiles/"+url.PathEscape(name), nil,
+	err := s.c.doWrite(ctx, http.MethodDelete, "/profiles/"+url.PathEscape(name),
 		expectedGeneration, nil, &out)
 	return out, err
 }

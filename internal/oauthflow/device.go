@@ -102,7 +102,7 @@ func (c *Client) StartDevice(ctx context.Context, req DeviceRequest) (*DeviceAut
 	if req.Resource != "" {
 		form.Set("resource", req.Resource)
 	}
-	body, err := c.postForm(ctx, req.Metadata.DeviceAuthorizationEndpoint, form, nil)
+	body, err := c.postForm(ctx, req.Metadata.DeviceAuthorizationEndpoint, form)
 	if err != nil {
 		return nil, wrapTokenError(ErrorTypeAuthorization, err)
 	}
@@ -191,7 +191,7 @@ func (p *DevicePoller) PollDevice(ctx context.Context, md *AuthServerMetadata, c
 			e.Suggestion = "re-run the login and enter the user code promptly"
 			return nil, e
 		}
-		body, err := p.Client.postForm(ctx, md.TokenEndpoint, form, nil)
+		body, err := p.Client.postForm(ctx, md.TokenEndpoint, form)
 		if err == nil {
 			return parseTokenResponse(body)
 		}

@@ -197,10 +197,7 @@ func Run(ctx context.Context, cfg Config) error {
 		return fmt.Errorf("daemon: %w", err)
 	}
 
-	log, logClose, err := buildLogger(cfg, logsDir)
-	if err != nil {
-		return err
-	}
+	log, logClose := buildLogger(cfg, logsDir)
 	defer func() { _ = logClose() }()
 
 	// Opt-in profiling (internal/diag), armed as soon as there is a logger to
@@ -545,19 +542,19 @@ func Run(ctx context.Context, cfg Config) error {
 // buildLogger returns cfg.Log or assembles the production text+JSON pair.
 // A JSON file failure downgrades to text-only: a daemon that cannot write
 // its log file should still coordinate.
-func buildLogger(cfg Config, logsDir string) (*slog.Logger, func() error, error) {
+func buildLogger(cfg Config, logsDir string) (*slog.Logger, func() error) {
 	noop := func() error { return nil }
 	if cfg.Log != nil {
-		return cfg.Log, noop, nil
+		return cfg.Log, noop
 	}
 	lc := logx.Config{TextEnabled: true, TextWriter: cfg.LogWriter}
 	sink, err := jsonl.NewLineWriter(filepath.Join(logsDir, LogFileName),
 		jsonl.WriterOptions{KeepSegments: jsonl.DefaultKeepSegments})
 	if err != nil {
-		return logx.Setup(lc), noop, nil
+		return logx.Setup(lc), noop
 	}
 	lc.JSON = sink
-	return logx.Setup(lc), sink.Close, nil
+	return logx.Setup(lc), sink.Close
 }
 
 // startWatch wires registry watching into the bus: on every external change

@@ -281,7 +281,7 @@ func (c *Client) Exchange(ctx context.Context, req ExchangeRequest) (*TokenRespo
 	if req.Resource != "" {
 		form.Set("resource", req.Resource)
 	}
-	body, err := c.postForm(ctx, req.TokenEndpoint, form, nil)
+	body, err := c.postForm(ctx, req.TokenEndpoint, form)
 	if err != nil {
 		return nil, wrapTokenError(ErrorTypeTokenExchange, err)
 	}
@@ -324,7 +324,7 @@ func (c *Client) Refresh(ctx context.Context, req RefreshRequest) (*TokenRespons
 	if req.Scope != "" {
 		form.Set("scope", req.Scope)
 	}
-	body, err := c.postForm(ctx, req.TokenEndpoint, form, nil)
+	body, err := c.postForm(ctx, req.TokenEndpoint, form)
 	if err != nil {
 		return nil, wrapTokenError(ErrorTypeRefresh, err)
 	}

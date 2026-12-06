@@ -315,7 +315,7 @@ func (m *Manager) applySentinel(sk *Skill, t TargetDef, path string) (string, er
 	if err := platform.EnsureDir(filepath.Dir(path)); err != nil {
 		return "", err
 	}
-	if _, err := m.backupFile(t.ClientID, path); err != nil {
+	if err := m.backupFile(t.ClientID, path); err != nil {
 		return "", err
 	}
 	if err := atomicWrite(path, []byte(next)); err != nil {
@@ -467,7 +467,7 @@ func (m *Manager) removeMaterialized(rec InstallState, t TargetDef) error {
 		if !removed {
 			return nil
 		}
-		if _, err := m.backupFile(t.ClientID, rec.Path); err != nil {
+		if err := m.backupFile(t.ClientID, rec.Path); err != nil {
 			return err
 		}
 		// A file that now holds nothing but our removed block is deleted

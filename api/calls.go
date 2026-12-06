@@ -244,7 +244,7 @@ func (s *CallsService) Stats(ctx context.Context, since time.Time) (CallsStats, 
 
 func (s *CallsService) SetEnabled(ctx context.Context, enabled bool, expectedGeneration uint64) (CallsStatus, error) {
 	var out CallsStatus
-	err := s.c.doWrite(ctx, http.MethodPut, "/calls/enabled", nil, expectedGeneration,
+	err := s.c.doWrite(ctx, http.MethodPut, "/calls/enabled", expectedGeneration,
 		struct {
 			Enabled bool `json:"enabled"`
 		}{enabled}, &out)
@@ -253,7 +253,7 @@ func (s *CallsService) SetEnabled(ctx context.Context, enabled bool, expectedGen
 
 func (s *CallsService) RotateKey(ctx context.Context, expectedGeneration uint64) (CallsKeyRotation, error) {
 	var out CallsKeyRotation
-	err := s.c.doWrite(ctx, http.MethodPost, "/calls/rotate-key", nil, expectedGeneration, struct{}{}, &out)
+	err := s.c.doWrite(ctx, http.MethodPost, "/calls/rotate-key", expectedGeneration, struct{}{}, &out)
 	return out, err
 }
 

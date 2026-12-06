@@ -9,7 +9,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/dinstein/agent-hub/api"
 	"github.com/dinstein/agent-hub/internal/confops"
 	"github.com/dinstein/agent-hub/internal/discovery"
 	"github.com/dinstein/agent-hub/internal/gateway"
@@ -45,20 +44,19 @@ func (a *App) activeProfile() (string, error) {
 // commands whose subject is a daemon RUNTIME object (sessions, the event
 // stream, a live audit tail) must refuse with E_DAEMON_DOWN rather than
 // invent an offline answer.
-func (a *App) requireDaemon(ctx context.Context) (*ctlClient, api.Hello, error) {
+func (a *App) requireDaemon(ctx context.Context) (*ctlClient, error) {
 	socket, err := a.resolver.CtlSocketPath()
 	if err != nil {
-		return nil, api.Hello{}, err
+		return nil, err
 	}
-	hello, perr := pingDaemon(ctx, socket)
-	if perr != nil {
-		return nil, api.Hello{}, DaemonDownf("daemon is not reachable at %s", socket)
+	if _, perr := pingDaemon(ctx, socket); perr != nil {
+		return nil, DaemonDownf("daemon is not reachable at %s", socket)
 	}
 	ctl, err := a.newCtlClient()
 	if err != nil {
-		return nil, api.Hello{}, err
+		return nil, err
 	}
-	return ctl, hello, nil
+	return ctl, nil
 }
 
 // addSelectorFlags declares the --only/--all/--none trio. Every command that

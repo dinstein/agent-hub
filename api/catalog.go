@@ -158,7 +158,7 @@ func (s *CatalogService) Add(
 	ctx context.Context, id string, req CatalogAddRequest, expectedGeneration uint64,
 ) (CatalogAdded, error) {
 	var out CatalogAdded
-	err := s.c.doWrite(ctx, http.MethodPost, "/catalog/"+url.PathEscape(id)+"/add", nil,
+	err := s.c.doWrite(ctx, http.MethodPost, "/catalog/"+url.PathEscape(id)+"/add",
 		expectedGeneration, req, &out)
 	return out, err
 }

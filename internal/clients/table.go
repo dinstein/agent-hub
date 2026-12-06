@@ -347,7 +347,7 @@ func (s *clientSpec) resolve(t *Table, baseDir string) []Location {
 				}
 				path = filepath.Join(append([]string{base}, lp.seg...)...)
 			}
-			if p, ok := s.redirect(t, path); ok {
+			if p, ok := s.redirect(t); ok {
 				path = p
 			}
 		default:
@@ -522,7 +522,7 @@ const msixClaudeDesktopPkg = "Claude_pzs8sxrjxfjjc"
 // Why it is worth a special case: without it, `client connect claude-desktop`
 // on an MSIX install writes a file that parses, verifies and is never read.
 // That is the silent success this repository refuses everywhere else.
-func (s *clientSpec) redirect(t *Table, path string) (string, bool) {
+func (s *clientSpec) redirect(t *Table) (string, bool) {
 	if s.id != "claude-desktop" || t.goos() != "windows" {
 		return "", false
 	}

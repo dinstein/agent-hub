@@ -702,7 +702,7 @@ func (a *App) newServerInspectCmd() *cobra.Command {
 // liveServerState fetches the daemon's view of one server. Failure is not
 // an error: inspect must still work with no daemon.
 func (a *App) liveServerState(cmd *cobra.Command, id string) (*ServerLive, bool) {
-	ctl, _, err := a.requireDaemon(cmd.Context())
+	ctl, err := a.requireDaemon(cmd.Context())
 	if err != nil {
 		return nil, false
 	}

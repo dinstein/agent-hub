@@ -32,18 +32,14 @@ import (
 // and sending it twice would be two spellings that can disagree.
 const generationParam = "expected_generation"
 
-// preconditionQuery returns q with the precondition appended. q may be nil.
-// A zero generation adds nothing, so "do not check" is spelled by absence
-// and can never be confused with "expect generation 0".
-func preconditionQuery(q url.Values, expectedGeneration uint64) url.Values {
+// preconditionQuery carries the precondition. A zero generation adds nothing,
+// so "do not check" is spelled by absence and can never be confused with
+// "expect generation 0".
+func preconditionQuery(expectedGeneration uint64) url.Values {
 	if expectedGeneration == 0 {
-		return q
+		return nil
 	}
-	if q == nil {
-		q = url.Values{}
-	}
-	q.Set(generationParam, strconv.FormatUint(expectedGeneration, 10))
-	return q
+	return url.Values{generationParam: {strconv.FormatUint(expectedGeneration, 10)}}
 }
 
 // WriteResult is what every mutating call returns: where the registry now
@@ -132,8 +128,8 @@ func asConflict(err error) error {
 // doWrite performs one mutating call carrying the precondition, mapping a
 // stale-precondition refusal onto *ConflictError.
 func (c *Client) doWrite(
-	ctx context.Context, method, path string, q url.Values,
+	ctx context.Context, method, path string,
 	expectedGeneration uint64, in, out any,
 ) error {
-	return asConflict(c.do(ctx, method, path, preconditionQuery(q, expectedGeneration), in, out))
+	return asConflict(c.do(ctx, method, path, preconditionQuery(expectedGeneration), in, out))
 }

@@ -447,22 +447,18 @@ func syncDir(dir string) error {
 // backupFile copies path into the backup directory before agenthub edits a
 // file it does not own (docs/subsystems/skills.md: central backup dir, clients.rs'
 // discipline). A missing source is not an error — there is nothing to lose.
-func (m *Manager) backupFile(clientID, path string) (string, error) {
+func (m *Manager) backupFile(clientID, path string) error {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
+		return nil
 	}
 	if err != nil {
-		return "", err
+		return err
 	}
 	dir := filepath.Join(m.opts.BackupDir, clientID)
 	if err := platform.EnsureDir(dir); err != nil {
-		return "", err
+		return err
 	}
 	name := fmt.Sprintf("%d-%s", m.now().UnixMilli(), filepath.Base(path))
-	dst := filepath.Join(dir, name)
-	if err := atomicWrite(dst, data); err != nil {
-		return "", err
-	}
-	return dst, nil
+	return atomicWrite(filepath.Join(dir, name), data)
 }

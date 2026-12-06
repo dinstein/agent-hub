@@ -199,7 +199,7 @@ func (a *App) newSessionLsCmd() *cobra.Command {
 		Short: "List live sessions (-f re-renders the table as they change)",
 		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ctl, _, err := a.requireDaemon(cmd.Context())
+			ctl, err := a.requireDaemon(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -256,7 +256,7 @@ func (a *App) newSessionShowCmd() *cobra.Command {
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			sid := args[0]
-			ctl, _, err := a.requireDaemon(cmd.Context())
+			ctl, err := a.requireDaemon(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -363,7 +363,7 @@ func (a *App) newSessionKillCmd() *cobra.Command {
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			sid := args[0]
-			ctl, _, err := a.requireDaemon(cmd.Context())
+			ctl, err := a.requireDaemon(cmd.Context())
 			if err != nil {
 				return err
 			}

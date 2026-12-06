@@ -387,10 +387,7 @@ func newGateway(cfg Config) (*gateway, error) {
 	if resolver == nil {
 		resolver = platform.Default()
 	}
-	log, logClose, err := buildLogger(cfg, resolver)
-	if err != nil {
-		return nil, err
-	}
+	log, logClose := buildLogger(cfg, resolver)
 	// The pid is attached once, for the whole process: the log FILE is named
 	// after the client, so every `agenthub connect --client <id>` of the same
 	// client appends to the same file and a user normally has several running
@@ -588,23 +585,23 @@ func newGateway(cfg Config) (*gateway, error) {
 // buildLogger returns cfg.Log or assembles the production text+JSON pair.
 // The JSON file failure is downgraded to text-only: a gateway that cannot
 // write its log file must still serve.
-func buildLogger(cfg Config, resolver *platform.Resolver) (*slog.Logger, func() error, error) {
+func buildLogger(cfg Config, resolver *platform.Resolver) (*slog.Logger, func() error) {
 	noop := func() error { return nil }
 	if cfg.Log != nil {
-		return cfg.Log, noop, nil
+		return cfg.Log, noop
 	}
 	lc := logx.Config{TextEnabled: true, TextWriter: cfg.LogWriter}
 	dir, err := resolver.LogsDir()
 	if err != nil || platform.EnsureDir(dir) != nil {
-		return logx.Setup(lc), noop, nil
+		return logx.Setup(lc), noop
 	}
 	sink, err := jsonl.NewLineWriter(LogPath(dir, cfg.ClientID),
 		jsonl.WriterOptions{KeepSegments: jsonl.DefaultKeepSegments})
 	if err != nil {
-		return logx.Setup(lc), noop, nil
+		return logx.Setup(lc), noop
 	}
 	lc.JSON = sink
-	return logx.Setup(lc), sink.Close, nil
+	return logx.Setup(lc), sink.Close
 }
 
 // eventStream is what downstream.Deps reads at connect time.

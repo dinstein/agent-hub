@@ -155,7 +155,7 @@ func (a *App) newToolInspectCmd() *cobra.Command {
 			"from inside one profile, and answers it out of this same report.",
 		Args: rangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.emitToolInspect(cmd, "", args, withSchema)
+			return a.emitToolInspect("", args, withSchema)
 		},
 	}
 	cmd.Flags().BoolVar(&withSchema, "schema", false, "include the tool's raw input schema")
@@ -186,7 +186,7 @@ func (a *App) newProfileToolInspectCmd() *cobra.Command {
 			"profile's verdict at once.",
 		Args: rangeArgs(2, 3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.emitToolInspect(cmd, args[0], args[1:], withSchema)
+			return a.emitToolInspect(args[0], args[1:], withSchema)
 		},
 	}
 	cmd.Flags().BoolVar(&withSchema, "schema", false, "include the tool's raw input schema")
@@ -197,7 +197,7 @@ func (a *App) newProfileToolInspectCmd() *cobra.Command {
 // profileName narrows the report to that profile after it is computed, never
 // while: the layers that decide the tool are the same either way, and only
 // what is PRINTED differs.
-func (a *App) emitToolInspect(cmd *cobra.Command, profileName string, args []string, withSchema bool) error {
+func (a *App) emitToolInspect(profileName string, args []string, withSchema bool) error {
 	store, warnings, err := a.openStore()
 	if err != nil {
 		return err
@@ -233,7 +233,7 @@ func (a *App) emitToolInspect(cmd *cobra.Command, profileName string, args []str
 	if err != nil {
 		return err
 	}
-	out := toolInspectOf(tool, snap, cat)
+	out := toolInspectOf(tool, snap)
 	if withSchema {
 		out.Schema = tool.Def.InputSchema
 	}
@@ -319,7 +319,7 @@ func resolveTool(cat offlineCatalog, args []string) (discovery.Tool, error) {
 // [...] = that set) and fails CLOSED in the same direction: a binding to a
 // profile that does not exist sees nothing, rather than falling back to a
 // wider answer.
-func toolInspectOf(t discovery.Tool, snap *registry.Snapshot, cat offlineCatalog) ToolInspect {
+func toolInspectOf(t discovery.Tool, snap *registry.Snapshot) ToolInspect {
 	entry := snap.Servers.V.Servers[t.ServerID].V
 	active := snap.Governance.V.ActiveProfile
 	out := ToolInspect{

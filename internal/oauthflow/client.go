@@ -304,8 +304,8 @@ const mcpProtocolVersion = "2025-11-25"
 // then refuses to interpret the response at all. Treating the 3xx as a
 // "failed request" instead of an error would be nearly as bad — the caller
 // would retry against the same endpoint forever.
-func (c *Client) postForm(ctx context.Context, endpoint string, form url.Values, hdr http.Header) ([]byte, error) {
-	resp, err := c.postCredential(ctx, endpoint, "application/x-www-form-urlencoded", form.Encode(), hdr)
+func (c *Client) postForm(ctx context.Context, endpoint string, form url.Values) ([]byte, error) {
+	resp, err := c.postCredential(ctx, endpoint, "application/x-www-form-urlencoded", form.Encode(), nil)
 	if err != nil {
 		return nil, err
 	}
