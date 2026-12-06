@@ -380,6 +380,7 @@ function blankEntry(): ServerEntry {
     command: "",
     args: null,
     env: null,
+    envPassthrough: null,
     cwd: "",
     url: "",
     headers: null,
@@ -415,6 +416,17 @@ function entryForm(initial: ServerEntry): EntryForm {
     keyLabel: "NAME",
     hint: "stored verbatim — put ${SECRET_NAME} here, never the credential itself",
   });
+  // A host-runtime child inherits only PATH, HOME, temp, locale and its own
+  // env from AgentHub's environment; these are the extra names it is given.
+  // Shown and submitted rather than left to the server to keep: an update is
+  // wholesale, and a list the form cannot see would also be one the user
+  // could not clear when switching to a transport or runtime that refuses it.
+  const envPassthrough = linesEditor(initial.envPassthrough, "one variable name per line, e.g. GITHUB_TOKEN");
+  const envPassthroughField = field(
+    "Inherited variables",
+    envPassthrough.node,
+    "names from AgentHub's own environment this server also gets; host runtime only",
+  );
   const cwd = textInput(initial.cwd, "working directory (optional)");
   const runtime = selectInput(
     [
@@ -453,6 +465,7 @@ function entryForm(initial: ServerEntry): EntryForm {
   // entry; a working directory and container isolation are real but rare.
   const stdioAdvanced =
     Object.keys(initial.env ?? {}).length > 0 ||
+    (initial.envPassthrough ?? []).length > 0 ||
     (initial.cwd ?? "") !== "" ||
     initial.runtime === Runtime.Docker ||
     initial.docker != null;
@@ -464,6 +477,7 @@ function entryForm(initial: ServerEntry): EntryForm {
       "Environment, working directory and isolation",
       stdioAdvanced,
       field("Environment variables", env.node),
+      envPassthroughField,
       field("Working directory", cwd),
       field("Runtime", runtime),
       dockerBlock,
@@ -532,6 +546,7 @@ function entryForm(initial: ServerEntry): EntryForm {
     stdioBlock.hidden = !stdio;
     httpBlock.hidden = stdio;
     dockerBlock.hidden = !stdio || runtime.value !== Runtime.Docker;
+    envPassthroughField.hidden = runtime.value === Runtime.Docker;
     if (stdio) {
       transportContext.textContent = "stdio runs a local process. Configure its command, arguments and environment.";
     } else if (transport.value === Transport.HTTP) {
@@ -621,6 +636,10 @@ function entryForm(initial: ServerEntry): EntryForm {
         entry.env = Object.keys(envMap).length > 0 ? envMap : null;
         entry.cwd = cwd.value.trim();
         entry.runtime = runtime.value;
+        // Host runtime only: a container's environment is its env block, and
+        // the daemon refuses a passthrough list on a docker entry.
+        const inherited = envPassthrough.value();
+        entry.envPassthrough = runtime.value !== Runtime.Docker && inherited.length > 0 ? inherited : null;
         if (runtime.value === Runtime.Docker) {
           if (!image.value.trim()) {
             return { ok: false, message: "The docker runtime needs an image." };

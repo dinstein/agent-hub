@@ -164,7 +164,7 @@ system and profile directories a process cannot start without (`SYSTEMROOT`, `CO
 its own `env` block on top. Everything else in the parent is withheld: cloud credentials, `GITHUB_TOKEN`,
 LLM API keys, `SSH_AUTH_SOCK`. The failure direction is closed on purpose. A server that needs a variable
 nobody named fails visibly and is fixed by naming it (`server add --env-passthrough NAME`, or
-`"envPassthrough": [...]` in `servers.json`); the opposite default handed every third-party server the
+`"envPassthrough": [...]` in `servers.json`, or the GUI's "Inherited variables" field); the opposite default handed every third-party server the
 operator's whole shell without anyone deciding to. The withheld **names** — never their values — are
 logged at `debug` on each spawn, under "withheld inherited environment variables", which is the line to
 look for when a server misbehaves for want of a variable.

@@ -26,6 +26,8 @@ type serverRow struct {
 	Args      []string `json:"args"`
 	Enabled   bool     `json:"enabled"`
 	Trace     bool     `json:"trace"`
+	// EnvPassthrough is read by the GUI-route edit tests (apiwrite_test.go).
+	EnvPassthrough []string `json:"envPassthrough"`
 }
 
 // serverToggle is the `server enable` / `server disable` result.

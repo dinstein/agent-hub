@@ -90,6 +90,9 @@ export interface ServerEntry {
   command: string;
   args: string[] | null;
   env: Record<string, string> | null;
+  /** Names of AgentHub's own environment variables a host-runtime stdio
+   *  server also inherits. Always sent: null clears the stored list. */
+  envPassthrough: string[] | null;
   cwd: string;
   url: string;
   headers: Record<string, string> | null;

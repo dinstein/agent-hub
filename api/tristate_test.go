@@ -158,7 +158,7 @@ func TestServerEntryEncodesEveryKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	want := `{"transport":"","command":"npx","args":null,"env":null,"cwd":"","url":"",` +
+	want := `{"transport":"","command":"npx","args":null,"env":null,"envPassthrough":null,"cwd":"","url":"",` +
 		`"headers":null,"oauth":null,"provenance":"","derive":"","runtime":"",` +
 		`"docker":null,"enabled":true,"source":""}`
 	if string(got) != want {

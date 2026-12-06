@@ -55,7 +55,7 @@ func runWireCases(t *testing.T, cases []wireCase) {
 
 func TestRegistryWireShapes(t *testing.T) {
 	entry := ServerEntry{Command: "npx", Enabled: true}
-	fullEntry := `{"transport":"","command":"npx","args":null,"env":null,"cwd":"","url":"",` +
+	fullEntry := `{"transport":"","command":"npx","args":null,"env":null,"envPassthrough":null,"cwd":"","url":"",` +
 		`"headers":null,"oauth":null,"provenance":"","derive":"","runtime":"",` +
 		`"docker":null,"enabled":true,"source":""}`
 	subset := []string{"github"}
