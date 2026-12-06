@@ -167,6 +167,12 @@ use a tool.
 | global switches, active profile | `governance.json` |
 | credentials | the OS keychain or the encrypted vault — **never** the registry |
 
+On a machine with no OS keychain — headless Linux, CI, a container — the encrypted vault's key is kept
+right beside it, which protects nothing from anyone who can read that directory. AgentHub says so once
+when it first stores a credential that way, and `agenthub doctor` keeps saying so. Set
+`AGENTHUB_SECRET_KEY` (64 hex characters) in the environment of every agenthub process before storing
+credentials on such a machine.
+
 None of it needs editing by hand. `server ls` grows an `AUTH` column as soon as any server has a
 credential, saying what is stored here: `oauth`, `token` or `secret` when there is one, `oauth:expired`,
 `oauth:revoked` or `secret:missing` when something needs you, with the command that fixes it printed

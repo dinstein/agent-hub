@@ -66,7 +66,7 @@ func serverStateForgetters(resolver *platform.Resolver) []confops.StateForgetter
 func nonRegistryDeps(cfg Config, dataDir string, vault secrets.Store, log *slog.Logger, events *eventlog.Stream, coord func() *oauthflow.Coordinator) (ctlapi.NonRegistryDeps, *httpbridge.Store) {
 	secretsDir := filepath.Join(dataDir, "secrets")
 	if vault == nil {
-		vault = secrets.NewChain(secrets.ChainConfig{Dir: secretsDir})
+		vault = secrets.NewChain(secrets.ChainConfig{Dir: secretsDir, Warn: log.Warn})
 	}
 	deps := ctlapi.NonRegistryDeps{
 		CallsRoot:     calllog.DirFor(dataDir),

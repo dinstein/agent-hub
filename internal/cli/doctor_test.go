@@ -13,6 +13,7 @@ import (
 	"github.com/dinstein/agent-hub/internal/cli/output"
 	"github.com/dinstein/agent-hub/internal/platform"
 	"github.com/dinstein/agent-hub/internal/registry"
+	"github.com/dinstein/agent-hub/internal/secrets"
 )
 
 func decodeDoctor(t *testing.T, env envelope) DoctorReport {
@@ -732,4 +733,48 @@ func TestDoctorReadsCodexTOML(t *testing.T) {
 		return
 	}
 	t.Errorf("codex not reported: %+v", report.Checks)
+}
+
+// TestDoctorWarnsOnTheDevKeyBesideTheVault pins finding 高-3's diagnostic
+// half: a failed keyring probe sends writes to secrets.enc under a key kept
+// beside it, and doctor must not call that vault healthy. With
+// AGENTHUB_SECRET_KEY set the leftover key file is ignored by the chain, and
+// doctor says ok again.
+func TestDoctorWarnsOnTheDevKeyBesideTheVault(t *testing.T) {
+	dir := setDataDir(t)
+	isolateHome(t)
+	t.Setenv(secrets.EnvEncKey, "")
+	t.Setenv(secrets.EnvDevSecrets, "")
+	sdir := filepath.Join(dir, "secrets")
+	if err := os.MkdirAll(sdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sdir, secrets.DevKeyFileName), []byte(strings.Repeat("ab", 32)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, _ := runCLI(t, "", "doctor", "--json")
+	if code != ExitOK {
+		t.Fatalf("exit = %d, want 0 (a warning is not a failure)\n%s", code, out)
+	}
+	vault := findCheck(t, decodeDoctor(t, doctorEnvelope(t, out)), "vault")
+	if vault.Status != StatusWarn {
+		t.Fatalf("vault = %+v, want warn", vault)
+	}
+	for _, want := range []string{secrets.DevKeyFileName, "obfuscation"} {
+		if !strings.Contains(vault.Detail, want) {
+			t.Errorf("vault detail does not mention %q: %s", want, vault.Detail)
+		}
+	}
+	for _, want := range []string{"secret migrate --from enc-file --to keyring", secrets.EnvEncKey} {
+		if !strings.Contains(vault.Fix, want) {
+			t.Errorf("vault fix does not mention %q: %s", want, vault.Fix)
+		}
+	}
+
+	t.Setenv(secrets.EnvEncKey, strings.Repeat("cd", 32))
+	_, out, _ = runCLI(t, "", "doctor", "--json")
+	if vault := findCheck(t, decodeDoctor(t, doctorEnvelope(t, out)), "vault"); vault.Status != StatusOK {
+		t.Fatalf("with %s set, vault = %+v, want ok", secrets.EnvEncKey, vault)
+	}
 }

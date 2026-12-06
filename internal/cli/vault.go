@@ -2,7 +2,9 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/dinstein/agent-hub/internal/downstream"
 	"github.com/dinstein/agent-hub/internal/oauthflow"
@@ -35,6 +37,19 @@ func (a *App) secretsDir() (string, error) {
 	return filepath.Join(data, "secrets"), nil
 }
 
+// vaultWarn prints the vault's one-time warnings (secrets.ChainConfig.Warn)
+// on the invocation's stderr, so they reach the operator who ran the command
+// and never mix into stdout, which may be --json.
+func (a *App) vaultWarn(msg string, args ...any) {
+	var b strings.Builder
+	b.WriteString("agenthub: warning: ")
+	b.WriteString(msg)
+	for i := 0; i+1 < len(args); i += 2 {
+		fmt.Fprintf(&b, " %v=%v", args[i], args[i+1])
+	}
+	_, _ = fmt.Fprintln(a.stderr, b.String())
+}
+
 // oauthDeps bundles the collaborators every auth subcommand needs.
 type oauthDeps struct {
 	chain       *secrets.Chain
@@ -56,7 +71,7 @@ func (a *App) newOAuthDeps(allowLoopback bool) (*oauthDeps, error) {
 	if err != nil {
 		return nil, err
 	}
-	chain := secrets.NewChain(secrets.ChainConfig{Dir: dir})
+	chain := secrets.NewChain(secrets.ChainConfig{Dir: dir, Warn: a.vaultWarn})
 	store := oauthflow.NewStore(chain)
 	client := oauthflow.NewClient(oauthflow.Config{AllowLoopback: allowLoopback})
 	coord := oauthflow.NewCoordinator(oauthflow.CoordinatorConfig{

@@ -16,12 +16,19 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 )
 
+// File names inside the secrets directory, exported for diagnostics that
+// name them to the operator (doctor).
 const (
-	// encFileName is the sealed vault file inside the secrets directory.
-	encFileName = "secrets.enc"
-	// devKeyFileName holds the auto-generated dev-fallback key (hex, 0600)
+	// EncFileName is the sealed vault file inside the secrets directory.
+	EncFileName = "secrets.enc"
+	// DevKeyFileName holds the auto-generated dev-fallback key (hex, 0600)
 	// beside the enc file (ruling A.6 #5).
-	devKeyFileName = "secrets.enc.key"
+	DevKeyFileName = "secrets.enc.key"
+)
+
+const (
+	encFileName    = EncFileName
+	devKeyFileName = DevKeyFileName
 	// encAAD binds ciphertexts to this format version as AEAD associated
 	// data — a v2 envelope can never be replayed as v1.
 	encAAD = "agenthub/secrets/v1"

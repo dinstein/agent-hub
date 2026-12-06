@@ -402,7 +402,7 @@ func newGateway(cfg Config) (*gateway, error) {
 			log.Warn("secrets directory unresolved; downstream credentials unavailable", "error", derr)
 			cfg.Secrets = secrets.NewChain(secrets.ChainConfig{}).Resolver()
 		} else {
-			chain := secrets.NewChain(secrets.ChainConfig{Dir: dir})
+			chain := secrets.NewChain(secrets.ChainConfig{Dir: dir, Warn: log.Warn})
 			cfg.Secrets = chain.Resolver()
 			if cfg.Auth == nil {
 				// The epochs are created here, ahead of the gateway struct,

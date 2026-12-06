@@ -473,7 +473,7 @@ func startRefresher(ctx context.Context, cfg Config, store *registry.Store, data
 	tokens *ctlapi.TokenStates, events *eventlog.Stream, log *slog.Logger) *refresher {
 	sec := cfg.Secrets
 	if sec == nil {
-		sec = secrets.NewChain(secrets.ChainConfig{Dir: filepath.Join(dataDir, "secrets")})
+		sec = secrets.NewChain(secrets.ChainConfig{Dir: filepath.Join(dataDir, "secrets"), Warn: log.Warn})
 	}
 	r := newRefresher(refresherConfig{
 		Store:         store,

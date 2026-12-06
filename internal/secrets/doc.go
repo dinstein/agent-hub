@@ -35,6 +35,16 @@
 // files has the plaintext. That is acceptable for the dev fallback only;
 // production paths use AGENTHUB_SECRET_KEY or the OS keyring.
 //
+// A failed probe is not only a developer's laptop, though: headless Linux,
+// CI and containers usually have no Secret Service, so there the fallback
+// is the default, not an accident. It stays automatic — refusing the write
+// would break every such install that stores credentials today — but it is
+// no longer silent. The first write that falls back because the probe
+// failed issues one warning per chain (ChainConfig.Warn, stderr by default;
+// AGENTHUB_DEV_SECRETS=1 is a deliberate choice and is not warned about),
+// and `agenthub doctor` reports the vault as warn, not ok, whenever
+// UsesDevKey holds: secrets.enc.key exists and AGENTHUB_SECRET_KEY is unset.
+//
 // Concurrency: two locks, in this order. A Chain serializes its own
 // operations with an in-process mutex, and every WRITE additionally takes
 // the cross-process vault lock — a dedicated vault.lock in the secrets

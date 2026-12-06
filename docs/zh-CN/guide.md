@@ -152,6 +152,10 @@ Grok Build 启动项目级 MCP 服务前需要信任该工作区。
 | 全局开关、生效的 profile | `governance.json` |
 | 凭据 | 操作系统钥匙串或加密保险库——**绝不**在注册表里 |
 
+在没有操作系统钥匙串的机器上（无桌面的 Linux、CI、容器），加密保险库的密钥就放在它旁边，任何能读那个目录的人
+都能读到凭据。AgentHub 第一次这样存凭据时会提示一次，`agenthub doctor` 也会一直提示。在这类机器上，存凭据之前
+先在每个 agenthub 进程的环境里设置 `AGENTHUB_SECRET_KEY`（64 位十六进制字符）。
+
 这些都不需要手改。只要有任何一个 server 存了凭据，`server ls` 就会多出一列 `AUTH`，说明这台机器上存的是
 什么：有凭据时是 `oauth`、`token` 或 `secret`，需要你处理时是 `oauth:expired`、`oauth:revoked` 或
 `secret:missing`，修复命令印在表格下面。`oauth:revoked` 是唯一不会自己好的那种：provider 已经拒绝了存着的

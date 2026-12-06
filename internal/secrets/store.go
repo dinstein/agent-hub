@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -52,6 +53,11 @@ type ChainConfig struct {
 	KeyringTimeout time.Duration
 	// Service overrides the keyring service name (tests / multi-instance).
 	Service string
+	// Warn receives the one-time warning issued when a write falls back to
+	// the dev key because the keyring probe failed (see fallbackWarning).
+	// nil writes it to os.Stderr. Long-running processes pass their
+	// logger's Warn so the warning lands in the log operators read.
+	Warn func(msg string, args ...any)
 }
 
 // Chain is the four-level resolution chain (see the package doc). It
@@ -69,6 +75,12 @@ type Chain struct {
 	dirOnce sync.Once
 	dir     string
 	dirErr  error
+
+	// fallbackWarned makes the dev-key fallback warning one-shot: a
+	// process builds one chain per role, so once per chain is once per
+	// process, and a warning repeated on every token refresh is noise
+	// people learn to filter.
+	fallbackWarned sync.Once
 }
 
 // NewChain builds the chain. It never fails: directory resolution and
@@ -397,7 +409,68 @@ func (c *Chain) encForWrite(ctx context.Context) (*encFile, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
+	if !dev {
+		c.warnFallback(dir)
+	}
 	return &encFile{path: filepath.Join(dir, encFileName), key: key}, true, nil
+}
+
+// fallbackWarning is the text of the one-time dev-key fallback warning.
+const fallbackWarning = "secrets: no OS keyring is available, so credentials are stored in " +
+	encFileName + " under a key kept beside it in " + devKeyFileName +
+	"; anyone who can read the secrets directory can read every credential in it. " +
+	"Run 'agenthub doctor' for the ways out, or set " + EnvDevSecrets +
+	"=1 to choose this storage deliberately and silence this warning"
+
+// warnFallback issues fallbackWarning once per chain.
+//
+// It fires only when the fallback was IMPLICIT — the keyring probe failed.
+// AGENTHUB_DEV_SECRETS=1 is the operator choosing this storage, and
+// AGENTHUB_SECRET_KEY never reaches here. The write still proceeds: this
+// change makes the downgrade visible without refusing it, because refusing
+// would break every headless install that stores credentials today.
+func (c *Chain) warnFallback(dir string) {
+	c.fallbackWarned.Do(func() {
+		if c.cfg.Warn != nil {
+			c.cfg.Warn(fallbackWarning, "dir", dir)
+			return
+		}
+		_, _ = fmt.Fprintf(os.Stderr, "agenthub: warning: %s (dir %s)\n", fallbackWarning, dir)
+	})
+}
+
+// UsesDevKey reports whether this vault relies on the auto-generated key
+// stored beside secrets.enc: the key file exists and AGENTHUB_SECRET_KEY is
+// not set, so encForRead opens secrets.enc with it and encForWrite's
+// fallback seals new writes under it. doctor turns a true answer into a
+// warning, because such a vault is obfuscated, not encrypted at rest.
+//
+// It takes no lock: it is one stat, and a racing first write can only move
+// the answer from false to true, which the next doctor run reports. Like
+// every Chain method it resolves (and, if missing, creates) the secrets
+// directory, so a read-only caller checks the directory exists first.
+//
+// Failure direction: a stat error other than not-exist answers TRUE, with
+// the error. The caller's job is to warn, and a spurious warning costs
+// one look at the directory, while a missed one leaves a plaintext-
+// equivalent vault reported as healthy.
+func (c *Chain) UsesDevKey() (bool, error) {
+	if v, ok := c.cfg.LookupEnv(EnvEncKey); ok && strings.TrimSpace(v) != "" {
+		return false, nil
+	}
+	dir, err := c.baseDir()
+	if err != nil {
+		return true, err
+	}
+	_, err = os.Stat(filepath.Join(dir, devKeyFileName))
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	default:
+		return true, err
+	}
 }
 
 // baseDir resolves and creates (0700) the secrets directory once.

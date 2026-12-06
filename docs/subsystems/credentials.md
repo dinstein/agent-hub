@@ -79,6 +79,24 @@ rest, and an attacker who reads both files has the plaintext. Acceptable for the
 `encForRead` requires **both** files to exist before using that key, so data written by the dev backend
 stays readable once the keyring probe passes again.
 
+**A failed probe is the normal case on a headless machine**, not only a dev build: Linux without a Secret
+Service — SSH sessions, CI, containers, a `--headless` daemon — lands here on every write. The fallback
+stays automatic, so it is made visible instead of refused:
+
+- **The first write that falls back because the probe failed warns, once per chain.** `ChainConfig.Warn`
+  carries it — the gateway and the daemon pass their logger, the CLI prints `agenthub: warning:` on stderr,
+  and a nil `Warn` writes to `os.Stderr`. `AGENTHUB_DEV_SECRETS=1` is the operator choosing this storage and
+  is not warned about; `AGENTHUB_SECRET_KEY` never reaches the fallback at all.
+- **`doctor` reports the vault as `warn` whenever `Chain.UsesDevKey` holds** — `secrets.enc.key` exists and
+  `AGENTHUB_SECRET_KEY` is unset, which is exactly when the chain opens or seals `secrets.enc` with that key.
+  A stat error also answers true: a spurious warning costs one look at the directory, a missed one reports
+  a plaintext-equivalent vault as healthy.
+
+The way out depends on the machine. With a keyring, `agenthub secret migrate --from enc-file --to keyring`
+moves every entry and verifies each before deleting it. Without one, `AGENTHUB_SECRET_KEY` is the answer,
+but it **cannot open a file the dev key sealed** — the chain fails closed with `ErrDecrypt` rather than
+fall through — so the dev files are moved aside and the credentials stored again under the new key.
+
 ## Persistence
 
 The whole map is sealed under a single random nonce. The AAD is `"agenthub/secrets/v1"`, binding the

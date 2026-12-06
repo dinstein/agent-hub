@@ -99,7 +99,7 @@ func (a *App) secretChain() (*secrets.Chain, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	return secrets.NewChain(secrets.ChainConfig{Dir: dir}), dir, nil
+	return secrets.NewChain(secrets.ChainConfig{Dir: dir, Warn: a.vaultWarn}), dir, nil
 }
 
 func (a *App) newSecretSetCmd() *cobra.Command {

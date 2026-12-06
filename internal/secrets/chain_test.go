@@ -96,6 +96,9 @@ func newTestChain(dir string, env map[string]string, b Backend) *Chain {
 		Dir:       dir,
 		LookupEnv: envOf(env),
 		Keyring:   b,
+		// Many tests break the probe on purpose; the fallback warning they
+		// would print is asserted in fallbackwarn_test.go, not here.
+		Warn: func(string, ...any) {},
 	})
 }
 

@@ -870,8 +870,28 @@ func (d *doctorRun) checkVault(ctx context.Context) {
 		d.add("vault", StatusFail, fmt.Sprintf("%s: cannot enumerate stored keys: %v", backend, lerr))
 		return
 	}
-	d.add("vault", StatusOK, fmt.Sprintf("%s, %s stored (values are never read), dir %s",
-		backend, plural(len(refs), "key", "keys"), dir))
+	stored := fmt.Sprintf("%s stored (values are never read), dir %s", plural(len(refs), "key", "keys"), dir)
+	// The dev key sitting beside secrets.enc makes that file readable by
+	// anyone who can read the directory. A failed keyring probe selects it
+	// silently (ruling A.6 #5), so this is where the operator learns it.
+	// Failure direction: a stat error warns too (UsesDevKey answers true) —
+	// a spurious warning costs one look, a missed one reports a
+	// plaintext-equivalent vault as healthy.
+	if devKey, derr := chain.UsesDevKey(); devKey {
+		msg := fmt.Sprintf("enc-file under the key stored beside it in %s (obfuscation, not encryption: anyone who can read the directory can read every credential), %s",
+			secrets.DevKeyFileName, stored)
+		if derr != nil {
+			msg = fmt.Sprintf("cannot tell whether %s is in use: %v; %s", secrets.DevKeyFileName, derr, stored)
+		}
+		d.add("vault", StatusWarn, msg).Fix =
+			"with an OS keyring available, run 'agenthub secret migrate --from enc-file --to keyring'; " +
+				"without one, move " + secrets.EncFileName + " and " + secrets.DevKeyFileName + " aside, set " +
+				secrets.EnvEncKey + " to 64 hex characters, and store the credentials again " +
+				"('agenthub secret set', 'agenthub auth login') — " + secrets.EnvEncKey +
+				" cannot open a file the dev key sealed"
+		return
+	}
+	d.add("vault", StatusOK, backend+", "+stored)
 }
 
 // checkSkills reports the skill library's health. List is read-only by
