@@ -141,9 +141,8 @@ func (m *Manager) scanTree(src string) (*scanned, error) {
 // materialized into a client's directory, and SKILL.md is a first-class
 // prompt-injection carrier (docs/subsystems/skills.md).
 //
-// NOTHING SETS THAT SCANNER TODAY. The injection scanner it was shaped for
-// went with the removed governance surface, so the nil check below is the
-// path every import actually takes and this function is a no-op. Options.
+// NOTHING SETS THAT SCANNER TODAY, so the nil check below is the path every
+// import actually takes and this function is a no-op. Options.
 // ContentScanner says the same beside the field; it is repeated here because
 // this is where a reader tracing the import path arrives, and a description
 // of what the seam WOULD do reads exactly like a check imports are passing.

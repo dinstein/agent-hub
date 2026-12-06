@@ -412,13 +412,11 @@ type RateLimitRule struct {
 // ClientEntry binds one AI client to a profile, and does nothing else
 // (docs/model.md).
 //
-// It used to carry its own servers / tools / discovery / approval /
-// resultBudget narrowing on top of the profile. That made "which profile is
-// this client on" an incomplete answer to "what can this client see", which
-// is the question the whole model exists to answer: an operator had to check
-// two places and intersect them by hand. Narrowing now has exactly one home
-// (the profile), and a client that needs a different surface is bound to a
-// different profile.
+// It carries no narrowing of its own: a second layer on top of the profile
+// would make "which profile is this client on" an incomplete answer to "what
+// can this client see", the question the whole model exists to answer.
+// Narrowing has exactly one home (the profile), and a client that needs a
+// different surface is bound to a different profile.
 type ClientEntry struct {
 	Profile    string               `json:"profile,omitempty"`    // shorthand for ProfileRef named
 	ProfileRef *Doc[ProfileBinding] `json:"profileRef,omitempty"` // explicit form, wins over Profile

@@ -103,9 +103,8 @@ func TestSupportsS256(t *testing.T) {
 			name: "synthesized endpoints", md: DefaultEndpoints(issuer), want: true,
 		},
 		{
-			// The change: this used to pass on the recorded grounds that
-			// omission "is common". Measured against this repository's own
-			// seed catalog, not one provider omitted it.
+			// Measured against this repository's own seed catalog, not
+			// one provider omits it.
 			name: "fetched document, field absent", want: false,
 			md: &AuthServerMetadata{Issuer: "https://as.example.com", SourceURL: "https://as.example.com/.well-known/oauth-authorization-server"},
 		},

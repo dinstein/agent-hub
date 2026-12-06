@@ -137,9 +137,9 @@ func loginSessions(store *oauthflow.Store, log *slog.Logger, events *eventlog.St
 	return m
 }
 
-// The HTTP data plane once built its gateways' credentials here too, the way
-// testDeps below still does for the self-test. It no longer does, and the
-// asymmetry is deliberate: a self-test is one dial that answers one question
+// The HTTP data plane does not build its gateways' credentials here, although
+// testDeps below does for the self-test, and the asymmetry is deliberate: a
+// self-test is one dial that answers one question
 // and ends, so whatever it is handed is the whole of its credential life,
 // while a gateway holds connections and needs the invalidation rules that
 // only its own chain carries. The argument lives on httpPlaneDeps

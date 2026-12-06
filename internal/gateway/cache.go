@@ -93,10 +93,10 @@ func LoadToolCache(resolver *platform.Resolver, log *slog.Logger) (map[string][]
 // offline entry points share.
 //
 // It exists so the projection claim above is structural rather than a
-// convention: the two readers used to repeat this sequence, so a defaulting
-// rule or a directory added to one of them would have left them reading
-// different files while the comment still said they could not disagree. The
-// third reader that comment anticipates calls this.
+// convention: with the sequence repeated in each reader, a defaulting rule or
+// a directory added to one would leave them reading different files while the
+// comment still said they could not disagree. The third reader that comment
+// anticipates calls this.
 func openToolCache(resolver *platform.Resolver, log *slog.Logger) (*toolCache, error) {
 	if resolver == nil {
 		resolver = platform.Default()

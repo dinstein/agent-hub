@@ -23,12 +23,10 @@ var (
 
 	// A value introduced by an HTTP auth SCHEME, consumed to end of line.
 	//
-	// This used to recognise "bearer" and nothing else, so every other
-	// scheme had its NAME redacted and its credential printed:
-	// `Authorization: Basic dXNlcjpwYXNz` became
-	// `Authorization: [REDACTED] dXNlcjpwYXNz`, which is worse than an
-	// obvious leak because the line reads as though the secret had been
-	// removed. Digest, Negotiate, NTLM and DPoP all landed the same way.
+	// Every scheme, not only "bearer": redacting the scheme NAME and
+	// printing the credential — `Authorization: [REDACTED] dXNlcjpwYXNz`
+	// — is worse than an obvious leak, because the line reads as though
+	// the secret had been removed.
 	//
 	// Once one of these schemes is present, everything after it on the line
 	// belongs to the credential — Digest spreads it over several

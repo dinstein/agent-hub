@@ -129,7 +129,7 @@ func (a *App) newDaemonCmd() *cobra.Command {
 
 // httpFlags are the MCP data plane's opt-in switches (see daemon.Config).
 //
-// The zero value no longer means "nothing listens" — it means "the stored
+// The zero value does not mean "nothing listens" — it means "the stored
 // configuration decides" (`agenthub config set http.addr …`), which for an
 // installation that has never set one is still nothing. The flags remain the
 // more specific statement and REPLACE the stored set whenever any of them is

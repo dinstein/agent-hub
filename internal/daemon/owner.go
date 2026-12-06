@@ -19,11 +19,10 @@ import (
 // wanted one, and must not outlive it. The application's own exit path stops
 // it (a SIGTERM, the graceful path), but that path only runs when the exit is
 // orderly. A crash, a `kill -9`, a force-quit from the Dock — none of them get
-// to send anything, and every one of them used to leave a hub running that
-// nothing on the machine would ever stop again. Under the previous "optional
-// value-add" model that was untidy; now that the application is the only thing
-// that starts a hub, an orphan is worse than untidy — the next launch finds a
-// daemon it did not start, cannot claim, and must not kill.
+// to send anything, and without this watch each would leave a hub running
+// that nothing on the machine would ever stop again. Since the application is
+// the only thing that starts a hub, an orphan is worse than untidy — the next
+// launch finds a daemon it did not start, cannot claim, and must not kill.
 //
 // So the daemon watches its owner instead of trusting it to say goodbye. Two
 // mechanisms, deliberately unequal:

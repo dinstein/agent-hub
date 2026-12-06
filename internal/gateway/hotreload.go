@@ -249,11 +249,11 @@ func (g *gateway) specsFromSnapshot(snap *registry.Snapshot) []downstream.Spec {
 			continue
 		}
 		// SpecFromEntry is the single registry→spec translation for the
-		// whole binary. Hand-building a Spec here used to look harmless and
-		// was not: fields that landed in the translator (the container
-		// runtime, http endpoints and headers, provenance) were silently
-		// dropped on the ONE path that actually serves clients, so a server
-		// configured as contained ran on the host with nothing saying so.
+		// whole binary. A Spec hand-built here would silently drop whatever
+		// the translator carries (the container runtime, http endpoints and
+		// headers, provenance) on the ONE path that actually serves clients,
+		// so a server configured as contained would run on the host with
+		// nothing saying so.
 		//
 		// A rejected entry disables that entry and nothing else — a typo in
 		// `derive` or a runtime this build cannot honor must never collapse

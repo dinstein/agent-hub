@@ -30,11 +30,9 @@ import (
 // would eventually disagree, and the one the operator debugs with must be
 // the one the agent gets.
 //
-// THREE STATES, because listing only one of them was the bug this file used
-// to have. It applied no allow list at all, so a server narrowed by an allow
-// list still listed every tool it had ever cached: the one command that
-// answers "what does this machine offer" answered a different question, and
-// it was the only reader a rule with no other reader had. A tool is now `on`
+// THREE STATES, because a listing that ignored the allow list would answer a
+// different question than "what does this machine offer" — and this listing
+// is the only reader that rule has. A tool is `on`
 // (offered), `blocked` (a rule exists and does not name it) or `pending`
 // (the rule names it but no cached catalog has it — a typo, or a server no
 // gateway has connected to yet).

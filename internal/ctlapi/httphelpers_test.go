@@ -8,8 +8,7 @@ import (
 )
 
 // postJSON is the unix-socket request helper shared by the
-// control-plane tests. They lived in the grants test file until grants and
-// human approval were removed; nothing about them was grant-specific.
+// control-plane tests.
 
 func postJSON(t *testing.T, sock, path string, body any) (int, []byte) {
 	t.Helper()

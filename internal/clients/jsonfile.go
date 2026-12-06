@@ -456,7 +456,7 @@ func atomicWrite(path string, data []byte, mode fs.FileMode) error {
 // bug therefore costs the user a refusal, not their settings.
 //
 // Failure direction: any doubt at all leaves the file exactly as it was and
-// reports the same *ParseError-with-snippet the client used to get.
+// reports the *ParseError-with-snippet a file agenthub cannot splice gets.
 func (f *jsonFormat) spliceWrite(
 	c *jsonConfig, edit func([]byte) ([]byte, error), changed []string,
 ) (Result, error) {

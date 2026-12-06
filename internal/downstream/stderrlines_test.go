@@ -7,8 +7,7 @@ import (
 
 // tailLines is the projection every handshake failure and every respawn line
 // reports a dead child through, so its edge cases are the ones that decide
-// whether a crash leaves usable evidence. The comment on it used to claim it
-// was tested directly and nothing did.
+// whether a crash leaves usable evidence.
 
 func TestTailLinesKeepsTheLastNNonBlankLines(t *testing.T) {
 	raw := "one\ntwo\n\nthree\n   \nfour\n"

@@ -78,8 +78,8 @@ type Gate interface {
 
 // ShapeFunc bounds ONE delivered result to the caller's budget
 // (internal/shaping). It is the seam through which result pagination joins
-// the single execute path: it runs INSIDE defend_and_shape — which no longer
-// defends, only shapes (see shape.go) — so every caller of Execute, direct
+// the single execute path: it runs INSIDE the defend_and_shape stage, which
+// only shapes (see shape.go), so every caller of Execute, direct
 // tools/call and lazy call_tool alike, is bounded by the same rule. It must
 // never return nil; when it
 // cannot shape, it returns res unchanged (shaping fails OPEN,

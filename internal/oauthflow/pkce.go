@@ -61,12 +61,9 @@ func challengeS256(verifier string) string {
 // not support PKCE and MCP clients MUST refuse to proceed." A document that
 // advertises only "plain" is refused for the same reason, and always was.
 //
-// This used to accept an absent field, on the recorded grounds that omitting
-// it "is common" and that refusing would lock out existing providers. Neither
-// half survived measurement: every OAuth provider in this repository's own
-// seed catalog advertises the field, reached through the full RFC 9728 →
-// RFC 8414 chain. The claim had no fixture, named no provider, and turned
-// out to protect nobody.
+// Refusing locks out no one known: every OAuth provider in this repository's
+// own seed catalog advertises the field, reached through the full RFC 9728 →
+// RFC 8414 chain.
 //
 // SYNTHESIZED metadata is the exception, and it is not a loophole. When no
 // document exists at all, DefaultEndpoints invents one from the issuer and

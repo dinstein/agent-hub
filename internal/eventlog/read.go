@@ -109,9 +109,9 @@ func Read(path string, q Query) (Result, error) {
 // all, which is what decides if its path joins Result.Files.
 //
 // It is returned rather than re-derived by the caller because os.Open already
-// answered it: Read used to throw the answer away and stat the path a second
-// time, so between the open and the stat a rotation could rename the file and
-// leave Files naming a path nothing read — or dropping one that was read. A
+// answered it: a second stat of the path would let a rotation rename the file
+// between the open and the stat, leaving Files naming a path nothing read — or
+// dropping one that was read. A
 // list documented as "which files a report covers" is the wrong place to hold
 // a second opinion about that.
 //

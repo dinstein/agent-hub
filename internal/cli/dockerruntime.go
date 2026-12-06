@@ -154,7 +154,7 @@ func validateDockerEntry(id string, e registry.ServerEntry) error {
 	return opsError(confops.ValidateDockerEntry(id, e))
 }
 
-// Probing a docker-runtime entry needs no special case here, and used to.
+// Probing a docker-runtime entry needs no special case here.
 //
 // The probe paths (`server test`, `doctor`, `server enable`) reach a
 // container through the same SpecFromEntry -> downstream.Connect path the

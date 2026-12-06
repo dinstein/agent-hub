@@ -20,15 +20,9 @@ import (
 // an entry may carry, and what each one means. The routes differ only in
 // what they DO with the result.
 //
-// They used to differ in more than that. The transport spelling table was
-// duplicated first and drifted (see TransportFromSpelling below); with that
-// shared, the rest of the mapping drifted the same way — the CLI's struct
-// decoder modelled no "disabled"/"enabled" key, so a Cline or Zed snippet was
-// a hard error there and fine in the GUI, and it knew only the "mcpServers"
-// wrapper, so a VS Code {"mcp":{"servers":…}} fragment failed with a
-// per-entry complaint about a server named "mcp". A second implementation of
-// a rule answers the same question differently the moment either side moves;
-// the fix is to have one, not to keep two in step.
+// A second implementation of a rule answers the same question differently the
+// moment either side moves — transport spellings, the "disabled"/"enabled"
+// key, the wrapper keys — so there is one, rather than two kept in step.
 //
 // The one difference that is DELIBERATE is the direction taken on a key
 // agenthub does not model, and it is a parameter here rather than a fork:

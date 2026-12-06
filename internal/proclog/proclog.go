@@ -215,8 +215,7 @@ func GatewayPath(logsDir, clientID string) string {
 // It is the ONLY implementation of this rule: gateway.LogPath, which names
 // the file the writer creates, is a one-line call to GatewayPath above. That
 // is what keeps a reader and a writer from disagreeing — not a test comparing
-// two copies, which is what this comment used to promise and there was never
-// one of. A reader that sanitized differently would look in the wrong place
+// two copies. A reader that sanitized differently would look in the wrong place
 // and report "no records" for a client that had been logging all day, so the
 // rule is kept in one place instead of checked in two.
 func sanitize(id string) string {

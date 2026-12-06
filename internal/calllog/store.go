@@ -236,8 +236,8 @@ func (s *Store) dayLocked(day string) (*dayWriter, error) {
 		return nil, fmt.Errorf("calllog: open events: %w", err)
 	}
 	// No key, no pack: a metadata-only store seals nothing, and building a
-	// cipher out of an empty key is how that used to surface — as an
-	// encryption error on a path that was never going to encrypt anything.
+	// cipher out of an empty key would surface as an encryption error on a
+	// path that was never going to encrypt anything.
 	var pack *packWriter
 	if s.HasKey() {
 		var err error

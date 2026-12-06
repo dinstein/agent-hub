@@ -328,18 +328,17 @@ func (a *App) newRoot() *cobra.Command {
 //
 // The two WITHHELD groups are split on ONE testable question — does this
 // command need a running daemon? — because that is the only line through the
-// back half of the CLI that a reader can check against behavior. The former Govern and
-// Operate split was thematic, and the themes did not survive contact with the
-// membership: `token` is setup, not governance, and `skill` is not an
+// back half of the CLI that a reader can check against behavior. A thematic
+// split does not survive contact with the membership: `token` is setup, not
+// governance, and `skill` is not an
 // operation. A heading that mis-sorts its own members teaches the wrong
 // model of the tool, so the fallback group is named for what it honestly is —
 // the remainder — rather than given a theme to break.
 //
-// Manage is now that remainder and nothing else: the three record readers it
-// used to hold answer one question between them and have their own group, the
-// config editor is visible above, and what is left is the skill materializer.
-// That is a remainder worth keeping withheld, and no longer one big enough to
-// be mistaken for a section.
+// Manage is that remainder and nothing else: the record readers have their
+// own group, the config editor is visible above, and what is left is the
+// skill materializer — a remainder worth keeping withheld, and not big enough
+// to be mistaken for a section.
 //
 // `secret` was the other member cited there, and it has since moved to Setup,
 // where that sentence said it belonged all along. Manage's title drops

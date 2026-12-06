@@ -27,11 +27,8 @@ import (
 // one that can say what they are doing (gatewaystate.go explains why the
 // daemon does not observe them itself).
 //
-// The link is one-way and carries notifications only. It used to push scope
-// overlays and block for an ack — push-then-commit, so daemon and gateway
-// could not diverge on what a live session may see — and 0bae283 removed the
-// overlays, which is what left the link with nothing to commit. A gateway now
-// re-reads the registry itself rather than trusting a frame, so "registry"
+// The link is one-way and carries notifications only. A gateway re-reads the
+// registry itself rather than trusting a frame, so "registry"
 // frames are hints and the failure direction is a redundant re-read.
 
 // GatewayHelloWire is the register request body. Pid and ScopeHash are
@@ -170,11 +167,9 @@ func (s *Server) gatewayFor(sid string) (*gatewayLink, bool) {
 // the ESCAPED path (an id containing %2F cannot smuggle extra segments),
 // returning the unescaped sid and the action.
 //
-// The accepted set is the set the dispatch switch handles. It used to admit
-// "ack" as well, from the removed push-then-commit protocol; matching a path
-// no case answers is indistinguishable to a caller from not matching it — both
-// fall through to the uniform 404 — so the extra name only told a reader the
-// endpoint was still there.
+// The accepted set is exactly the set the dispatch switch handles. A name no
+// case answers falls through to the same uniform 404 anyway, so admitting it
+// would only tell a reader the endpoint exists.
 func gatewayPath(r *http.Request) (sid, action string, ok bool) {
 	p := r.URL.EscapedPath()
 	rest, found := strings.CutPrefix(p, "/v1/gateway/")

@@ -24,9 +24,9 @@ import (
 //   - a non-terminal fd returns an error instead of reading anyway, so a
 //     redirected stdin can never silently echo a credential into a log;
 //   - the restore runs on every path — the deferred call for a normal
-//     return or a read error, and restoreOnSignal for the one that used to
-//     escape it — so an interrupted read never leaves the user's shell with
-//     echo off.
+//     return or a read error, and restoreOnSignal for an interrupt, which
+//     escapes the deferred call — so an interrupted read never leaves the
+//     user's shell with echo off.
 //
 // That second promise needed the signal handler to be true. This function
 // deliberately leaves ISIG enabled so Ctrl-C at a hidden prompt still works,

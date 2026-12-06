@@ -16,9 +16,9 @@ import (
 // bearer never appears in a spec — so a vault write moves nothing the
 // registry watcher can see, and it must stay that way: putting credentials
 // into the registry's comparison surface would mean the registry holds
-// secrets. The result was that `agenthub auth login` on an already-enabled
-// server wrote the token and told nobody, and every running client kept
-// using the credential that had just been replaced until it was restarted.
+// secrets. Without an announcement, `agenthub auth login` on an
+// already-enabled server would write the token and tell nobody, and every
+// running client would keep using the replaced credential until restarted.
 //
 // What is announced is deliberately NOT the credential: this file records
 // server ids and a monotonic counter, nothing else. It is readable by

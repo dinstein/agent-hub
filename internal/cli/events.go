@@ -373,8 +373,8 @@ func newest(records []eventlog.Record) time.Time {
 //
 // Strictly, so a record sharing an instant with the last printed one is
 // dropped rather than printed twice — and at nanosecond resolution that is a
-// genuine tie rather than the whole second the rendered stamp used to round
-// to. A duplicate is the worse failure in a stream someone is watching for a
+// genuine tie rather than the whole second the rendered stamp rounds to. A
+// duplicate is the worse failure in a stream someone is watching for a
 // state change: it reads as the state having changed twice.
 //
 // Read returns records sorted by time, so the first one past the cursor

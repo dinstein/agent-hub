@@ -86,9 +86,8 @@ const serverName = "agenthub"
 // construction, so clients should treat it as retryable.
 //
 // It is mcp.CodeBusy, outside the JSON-RPC reserved range, because that is
-// where MCP 2026-07-28 says an implementation's own codes belong. It used to
-// be -32000, inside the legacy band the specification says nothing new may
-// be allocated in.
+// where MCP 2026-07-28 says an implementation's own codes belong; nothing new
+// may be allocated in the legacy band.
 const codeRetryBusy = mcp.CodeBusy
 
 // rootsTimeout bounds one roots/list reverse RPC to the upstream client.

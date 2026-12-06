@@ -381,9 +381,7 @@ func (s *Store) Clear(ctx context.Context, serverID string) error {
 // NOTHING CALLS IT. That is the whole of the recovery half of the fixed-port
 // rule, and it has no caller in this repository — see the gap recorded under
 // "Credential lifecycle" in docs/status/oauth.md for what happens instead.
-// This comment used to cite that file for a rule stated in the present tense,
-// and the file has not carried the rule for some time; it is kept as the seam
-// the fix needs rather than deleted as dead surface.
+// It is kept as the seam the fix needs rather than deleted as dead surface.
 func (s *Store) ClearClientRegistration(ctx context.Context, serverID string) error {
 	st, err := s.LoadState(ctx, serverID)
 	if err != nil {

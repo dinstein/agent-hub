@@ -21,13 +21,10 @@ import (
 // relaxing is deliberately allowed here — refusing would leave an operator
 // unable to turn off a gate they turned on.
 //
-// THERE IS NO AUDIT TRAIL. This comment used to promise that every write
-// was recorded with the key and both values, so that "blockOnInjection went
-// off at 03:00" would be answerable after the fact. Nothing in the tree ever
-// wrote such a record, and that question is not answerable. Building
-// the trail is its own change with its own argument; describing one that
-// does not exist is how a reviewer concludes a control is in place when it
-// is not (docs/subsystems/controlplane.md records the gap).
+// THERE IS NO AUDIT TRAIL: nothing records a write with the key and both
+// values, so "who changed this, and when" is not answerable after the fact.
+// Building the trail is its own change with its own argument
+// (docs/subsystems/controlplane.md records the gap).
 
 // configEntryWire is one governance key with its current value.
 type configEntryWire struct {

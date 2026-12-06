@@ -160,9 +160,8 @@ func runScriptThroughConfops(t *testing.T, dataDir string) {
 func compareTrees(t *testing.T, wantDir, gotDir string) {
 	t.Helper()
 	// registry is required; state is compared when either side wrote
-	// anything. Nothing writes <state> any more — the tool-override file was
-	// the last document there and it went with the governance stores — but
-	// the comparison stays so a new state document is covered the day one
+	// anything. Nothing writes <state> today, but the comparison stays so a
+	// new state document is covered the day one
 	// arrives, rather than being added and silently unchecked.
 	for _, sub := range []string{"registry", "state"} {
 		wantFiles := readDocs(t, filepath.Join(wantDir, sub))

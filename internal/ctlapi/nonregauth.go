@@ -114,14 +114,10 @@ func (s *Server) authStatusOf(ctx context.Context, id string, now time.Time) Aut
 	row.ClientRegistrar = st.RegistrarKind
 
 	// The lifecycle comes from OAuthLifecycleOf, the one copy `auth status` and
-	// `server ls` also read. This file used to decide it inline, and by the
-	// time a refused grant became a state worth reporting it was the copy
-	// nobody remembered: no revoked arm, and HasRefreshToken spelled
-	// `RefreshToken != ""`. So this endpoint answered `authorized` with
-	// `has_refresh_token: true` about a credential `agenthub auth status`
-	// called revoked, and a frontend reading api.AuthStatus — which documents
-	// the state and promises the flag is false beside it — was told to offer
-	// the one repair that cannot work.
+	// `server ls` also read. A copy decided inline here would drift: answering
+	// `authorized` with `has_refresh_token: true` about a credential the CLI
+	// calls revoked would tell a frontend to offer the one repair that cannot
+	// work.
 	//
 	// What is local to here is that the access token's existence is learned by
 	// READING it. This endpoint is a diagnostic and the daemon holds the vault

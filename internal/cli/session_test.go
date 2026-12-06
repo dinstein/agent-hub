@@ -24,9 +24,8 @@ func TestOnlineOnlyCommandsExit4(t *testing.T) {
 		{"session", "ls", "-f"},
 		{"session", "show", "claude-code:1"},
 		{"session", "kill", "claude-code:1"},
-		// `events` is deliberately NOT here any more. It used to subscribe to
-		// the daemon SSE stream; it now reads the event LOG off disk, which a
-		// stdio gateway writes with no daemon in the picture — so refusing
+		// `events` is deliberately NOT here: it reads the event LOG off disk,
+		// which a stdio gateway writes with no daemon in the picture — so refusing
 		// offline would refuse the installation with the most to explain.
 		// TestEventsWorksOffline is the other half of this claim.
 	}

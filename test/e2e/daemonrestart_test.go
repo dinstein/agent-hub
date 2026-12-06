@@ -175,10 +175,8 @@ func TestDaemonRestartReregistersTheGateway(t *testing.T) {
 // daemonEnv is a test's forked daemon: the data directory it serves, the
 // control socket it listens on, and the child environment that reaches it.
 //
-// It used to live in the HITL end-to-end file, which was the only case that
-// needed a real daemon. Removing human approval removed that case, but not
-// the need: the daemon still owns session registration, and the restart
-// behaviour below is the one thing no in-process test can show.
+// It needs a real daemon: the daemon owns session registration, and the
+// restart behaviour below is the one thing no in-process test can show.
 type daemonEnv struct {
 	dataDir string
 	socket  string

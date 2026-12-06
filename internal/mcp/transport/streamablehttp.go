@@ -745,10 +745,10 @@ func (t *streamableHTTP) streamLoop(open func() (*http.Response, bool, error)) {
 		if err != nil {
 			if permanent {
 				// Say so once. This is the only place that learns the
-				// stream is over, and it used to drop the error on the
-				// floor — leaving an operator asking why a
-				// tools/list_changed never arrives with nothing at all to
-				// read, since the goroutine then exits silently.
+				// stream is over; dropping the error here would leave an
+				// operator asking why a tools/list_changed never arrives
+				// with nothing at all to read, since the goroutine then
+				// exits silently.
 				//
 				// Two causes, and naming the wrong one sends that operator
 				// to the wrong system. A server that does not offer the

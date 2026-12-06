@@ -572,7 +572,7 @@ func checkContainer(base string, args []string) error {
 			// "value" skips one argument and keeps scanning, so a policy flag
 			// after it is still judged. Guessing "no value" would let the
 			// value be mistaken for the image and end the scan — which is
-			// exactly how `docker run --sysctl k=v -v /:/host img` used to
+			// exactly how `docker run --sysctl k=v -v /:/host img` would
 			// walk through this check.
 			key, val, hasVal = a, args[i+1], true
 			i++

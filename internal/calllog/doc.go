@@ -14,8 +14,8 @@
 //
 // This package records observability; it decides no scope or permission, and
 // no assembly on top of it does either. A write that fails costs the history
-// a line and is reported; it never costs a call. The gateway used to refuse a
-// tools/call it could not record, which put an availability failure — a full
-// disk, an unreadable vault — in the path of every call, in exchange for a
-// record that was already lost by the time the refusal happened.
+// a line and is reported; it never costs a call. Refusing a tools/call it
+// could not record would put an availability failure — a full disk, an
+// unreadable vault — in the path of every call, in exchange for a record
+// already lost by the time of the refusal.
 package calllog

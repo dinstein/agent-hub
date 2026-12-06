@@ -29,8 +29,7 @@ const (
 const ProtocolVersion = Version2025
 
 // SupportedVersions lists every protocol version this tree speaks, newest
-// first. It answers that question in BOTH directions, which the comment here
-// used to say only half of:
+// first. It answers that question in BOTH directions:
 //
 //   - read side: NegotiateVersion and Handshake accept any entry from a
 //     downstream server, and anything else fails the handshake;

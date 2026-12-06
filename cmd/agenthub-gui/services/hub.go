@@ -526,10 +526,10 @@ func (h *Hub) watchProcess(proc hubProcess) {
 			return // a deliberate shutdown, not a fall
 		}
 
-		// The exit status, not just the fact of the exit. api captured it
-		// (cmd.Wait) and this used to drop it on the floor, leaving the one
-		// line the user sees — the offline banner — saying only that the hub
-		// stopped. "signal: killed" and "exit status 1" send somebody looking
+		// The exit status, not just the fact of the exit (api captured it in
+		// cmd.Wait). Without it the one line the user sees — the offline banner —
+		// would say only that the hub stopped. "signal: killed" and "exit status 1"
+		// send somebody looking
 		// in two different places, and this is the surface that decides which.
 		h.dropClient(hubStoppedError(proc.Err()))
 		h.restartHub()

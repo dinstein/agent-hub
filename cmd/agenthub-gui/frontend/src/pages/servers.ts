@@ -874,9 +874,8 @@ export function serversPage(): Page {
    * The nodes that survive a repaint, and the signature each was built from.
    *
    * A repaint happens on every probe start and every probe result — dozens of
-   * them while a fleet settles — and the page used to answer each one by
-   * rebuilding the entire table. Keeping the row nodes keyed by server id
-   * turns that into "rebuild the one row whose rendered content changed",
+   * them while a fleet settles. Keeping the row nodes keyed by server id turns
+   * each one into "rebuild the one row whose rendered content changed",
    * which is what makes an unchanged row hold its hover, its focus and its
    * open disclosure while the row beside it is still checking.
    */

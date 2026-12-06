@@ -74,8 +74,7 @@ type Options struct {
 	// ContentScanner, when set, is called on import and update with the
 	// package's untrusted text (field is "name", "description" or a file
 	// path). Returning an error REFUSES the import. It is a SEAM and nothing
-	// sets it today: the injection scanner it was shaped for went with the
-	// removed governance surface. Kept because SKILL.md is a first-class
+	// sets it today. Kept because SKILL.md is a first-class
 	// prompt-injection carrier and the refusal has to happen at import, and
 	// kept as a hook so this package stays free of guard dependencies.
 	ContentScanner func(field, text string) error

@@ -17,9 +17,8 @@ import (
 //
 // Layers that are not persisted are NOT produced here — the Resolver
 // appends its Extra ones, which is how a credential narrows a session it
-// owns no registry entry for. It used to append a live session Overlay;
-// 0bae283 removed those, and Extra is the seam that remains. Returned
-// layers never alias snapshot-owned maps or slices (Snapshot is a shared
+// owns no registry entry for. Returned layers never alias snapshot-owned
+// maps or slices (Snapshot is a shared
 // read-only view; FromRegistry stays pure).
 //
 // Dangling profile references resolve FAIL-CLOSED to an empty scope

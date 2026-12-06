@@ -51,8 +51,8 @@ func NormalizePath(p string) string {
 
 	// Strip trailing slashes; the bare root "/" survives.
 	//
-	// There is no UNC case to exempt here, and the `s != "//"` that used to
-	// stand beside the length test could not fire: reaching it needs the
+	// There is no UNC case to exempt here: an `s != "//"` guard beside the
+	// length test could not fire, because reaching it needs the
 	// collapse above to have produced "/" AND unc to be true, but unc requires
 	// a non-slash at index 2 of the pre-collapse string, which is exactly the
 	// character that keeps the collapsed form longer than one byte. A bare run

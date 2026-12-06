@@ -461,9 +461,8 @@ func (s *Surface) ShouldDrop(name string) bool {
 func IsBareName(name string) bool { return !strings.Contains(name, "__") }
 
 // itoa renders a small non-negative int without pulling in strconv at the
-// call sites. The grouped-mode collision suffix above was its first user and
-// is no longer its only one: the frozen error messages of query.go and
-// describe.go build their measurements with it too, which is what keeps those
+// call sites: the grouped-mode collision suffix above, and the frozen error
+// messages of query.go and describe.go, which is what keeps those
 // sentences assembled from string concatenation alone and therefore trivially
 // identical to their golden files.
 func itoa(n int) string {

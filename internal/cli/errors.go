@@ -129,10 +129,8 @@ func AuthFailedf(format string, a ...any) *Error {
 // spawn guard screening a generated `docker run` — both need a Hint and build
 // the Error literally.
 //
-// It used to say "reserved for the M1 governance gates". There are none: the
-// approval queue and the runtime scope change were removed rather than left
-// half-wired, so a reader looking for the gate this constructor
-// names would be looking for something that does not exist.
+// There are no governance gates for it to serve: nothing pauses a call for
+// approval or changes its scope at runtime.
 func Deniedf(format string, a ...any) *Error {
 	return &Error{Code: CodeDenied, ExitCode: ExitDenied, Message: fmt.Sprintf(format, a...)}
 }

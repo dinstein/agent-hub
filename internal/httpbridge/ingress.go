@@ -170,15 +170,14 @@ func checkFetchMetadata(r *http.Request) error {
 // checkOrigin rejects a browser request that did not come from a page this
 // endpoint could plausibly have served, and with it DNS rebinding.
 //
-// It used to accept any Origin equal to the request's Host, with the comment
-// that this stopped rebinding because "an attacker page that resolves its own
-// hostname to 127.0.0.1 still sends its own Origin". The premise is true and
-// the conclusion does not follow: under rebinding the Host header carries the
-// attacker's hostname too. A page served from http://evil.example:7777 whose
+// An Origin merely equal to the request's Host does not stop rebinding: an
+// attacker page that resolves its own hostname to 127.0.0.1 still sends its
+// own Origin, but under rebinding the Host header carries the attacker's
+// hostname too. A page served from http://evil.example:7777 whose
 // DNS has been rebound to 127.0.0.1 sends Origin AND Host as
 // evil.example:7777, they compare equal, and Sec-Fetch-Site reads
 // "same-origin" — because from the browser's point of view it IS same-origin,
-// which is also why no preflight is sent. Equality was the one relation
+// which is also why no preflight is sent. Equality is the one relation
 // rebinding preserves.
 //
 // So both authorities must be provably loopback, not merely equal to each

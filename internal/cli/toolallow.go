@@ -60,12 +60,11 @@ func (r ToolAllowResult) Human(w io.Writer) error {
 
 // newToolAllowCmd builds `server tool allow <server> (--only … | --all | --none)`.
 //
-// The flag trio replaced a positional tool list, and the missing form is the
-// reason: `server tool allow github` with the names forgotten used to mean "expose
-// NOTHING from github". It was one slip away from the opposite of the intent,
-// it was silent — the command reported success and no listing showed the rule
-// — and it was spelled differently from the same edit one layer up. Requiring
-// one of the three costs a flag and removes all three faults.
+// A flag trio rather than a positional tool list, because of the list's
+// missing form: `server tool allow github` with the names forgotten would mean
+// "expose NOTHING from github" — one slip away from the opposite of the
+// intent, silent, and spelled differently from the same edit one layer up.
+// Requiring one of the three costs a flag and removes all three faults.
 func (a *App) newToolAllowCmd() *cobra.Command {
 	var (
 		only []string

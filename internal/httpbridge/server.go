@@ -193,9 +193,8 @@ func (s *Server) recordSessionClosed(sess *Session, reason string) {
 // http.Server fields, and by the time any handler runs the head is already
 // read.
 //
-// This comment used to say "mount it directly", which is the one instruction
-// that quietly drops those two. Mounting it bare is a decision to serve
-// without them; the production path does not, and neither should an assembly
+// Mounting it bare is a decision to serve without those two; the production
+// path does not, and neither should an assembly
 // bringing its own listener. Serve goes through HTTPServer below. The single
 // caller that does mount this bare is a test on httptest.Server, where the
 // head comes from the test itself.
@@ -270,7 +269,7 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 // handlePost is the message path: read the bounded body, parse ONE JSON-RPC
 // message, bind or resolve the session, dispatch.
 //
-// The Accept check runs AFTER the parse, which it did not used to. One method
+// The Accept check runs AFTER the parse. One method
 // on this path is answered with text/event-stream rather than JSON —
 // subscriptions/listen, whose response IS the stream — so "will this client
 // read my answer?" cannot be settled before knowing which answer is owed.

@@ -215,11 +215,10 @@ const missingProfileMarker = "MISSING -> empty scope"
 // describeDiscovery renders a discovery cell as the mode that will actually
 // be used, marking the ones the row did not set itself.
 //
-// The column used to print the raw configured value, so "-" meant both "no
-// mode here" and "the mode is decided elsewhere" — while the answer is three
-// levels away (profile > governance.json > the built-in). Printing the
-// resolved mode makes the column answer the question it is named after; the
-// suffix keeps it from reading as a setting the profile owns.
+// The column prints the resolved mode, because the answer can be three
+// levels away (profile > governance.json > the built-in) and a raw "-" would
+// mean both "no mode here" and "decided elsewhere". The suffix keeps it from
+// reading as a setting the profile owns.
 func describeDiscovery(effective string, own bool) string {
 	if own {
 		return effective
@@ -310,11 +309,9 @@ func dedupSorted(in []string) []string {
 // requireServer resolves a server id against the registry snapshot, turning
 // a typo into exit 3 instead of a silently created ghost entry.
 //
-// It is the only place the CLI spells that refusal. Five commands used to
-// hand-roll the same three lines, so the message, the machine code and the
-// hint a mistyped server id produces were assembled six times from one fact —
-// and a reader who found this helper could not tell whether it was the rule or
-// one of several. Callers that only need the existence check discard the entry.
+// It is the only place the CLI spells that refusal, so the message, the
+// machine code and the hint a mistyped server id produces come from one
+// place. Callers that only need the existence check discard the entry.
 func requireServer(snap *registry.Snapshot, id string) (registry.ServerEntry, error) {
 	doc, ok := snap.Servers.V.Servers[id]
 	if !ok {

@@ -122,10 +122,10 @@ export const EVENT_COLUMNS = ["Time", "PID", "Scope", "What", "Server", "Client"
 /** eventRows renders the shared table body, so the Servers panel and this
  *  page cannot drift into two ways of reading one record.
  *
- *  One value per column, and the three that used to share a cell — the scope,
- *  the server, the caller — each get their own. Stacked, a `daemon` under a
- *  server's name read as a fourth identity of that server rather than as the
- *  kind of process the record came from. */
+ *  One value per column: the scope, the server and the caller each get their
+ *  own. Stacked in one cell, a `daemon` under a server's name would read as a
+ *  fourth identity of that server rather than as the kind of process the
+ *  record came from. */
 export function eventRows(events: EventRecord[]): (Node | string)[][] {
   return events.map((e) => [
     el("div", { text: relTime(e.ts) }),
