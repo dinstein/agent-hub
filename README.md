@@ -5,7 +5,7 @@
 **Configure an MCP server once. Every AI client gets it — with the credentials, and with only the
 tools you allowed.**
 
-Claude Code · Cursor · Codex · Zed · Open WebUI · 7 more — one binary, no account, no telemetry
+Claude Code · Cursor · Codex · Zed · Open WebUI · 10 more — one binary, no account, no telemetry
 
 [![CI](https://github.com/dinstein/agent-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/dinstein/agent-hub/actions/workflows/ci.yml)
 [![Go 1.26+](https://img.shields.io/badge/go-1.26%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
@@ -36,7 +36,7 @@ client exactly the surface you decided it should see.
    Cursor ───────┤      ┌──────────────────┐         ├── github
    Codex ────────┼─────►│     AgentHub     │────────►┼── postgres
    Open WebUI ───┤      │  one config      │         ├── filesystem
-   … 8 more ─────┘      │  one credential  │         └── …
+   … 11 more ────┘      │  one credential  │         └── …
                         │  one pipeline    │
                         └──────────────────┘
 ```
@@ -146,7 +146,7 @@ The five above are the argument; this is the matrix.
 | Discovery | `full` / `grouped` / `lazy`; five meta-tools, compact signature grammar, two-stage describe. Intent variants are implemented and reachable by nothing — no layer sets the switch ([details](docs/model.md)) |
 | Security | Spawn guard (anti-smuggling), bidirectional SSRF predicates screened inside `DialContext`, agent tokens graded read/write/destructive, cooperative call quotas |
 | Result shaping | Pagination, budgets, `fetch_result` caching. TOON projection encoding is implemented — never-larger and numeric fidelity, both constructive — and reachable by nothing: no governance key selects it ([details](docs/subsystems/shaping.md)) |
-| Clients | Config adaptation for 12 client types (format-driven), two-layer skills management. Skills-over-MCP provisioning works, but nothing switches it on: `skillsOverMcp` has no `config` key and is edited in `governance.json` by hand ([details](docs/subsystems/skills.md)) |
+| Clients | Config adaptation for 15 client types (format-driven), two-layer skills management. Skills-over-MCP provisioning works, but nothing switches it on: `skillsOverMcp` has no `config` key and is edited in `governance.json` by hand ([details](docs/subsystems/skills.md)) |
 | Operations | `doctor` health check, encrypted bounded call ledger behind `calls`, `logs` merging every process into one stream, `events` in a closed vocabulary, per-server wire trace, X-Request-Id end to end |
 
 ## Documentation
@@ -160,7 +160,7 @@ The five above are the argument; this is the matrix.
 | [docs/model.md](docs/model.md) | What a client is allowed to reach, and who decided it |
 | [docs/conventions.md](docs/conventions.md) | Frozen identifiers, dependency constraints, naming rules |
 | [docs/decisions/](docs/decisions/) | One settled question per file, and what would reopen it |
-| [docs/status/windows.md](docs/status/windows.md) | Windows status: what is implemented, what is unverified, acceptance criteria |
+| [docs/status/](docs/status/) | Platform and protocol status: Windows, OAuth conformance, MCP 2026-07-28 |
 
 ## Platforms
 

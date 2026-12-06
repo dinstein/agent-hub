@@ -27,8 +27,8 @@ keyring level beneath it. The consequence is caught one layer up instead: `downs
 treats `!ok || val == ""` as unresolved, which is what stops a header expanding to nothing and turning
 an authenticated endpoint anonymous. That guard is narrower than the rule above — it tests `== ""`, not
 a trim — so a whitespace-only vault entry is refused at levels 1–2 and delivered at levels 3–4. Owed
-rather than fixed here because tightening `Get` changes what `secret get`, `server inspect` and the
-control plane answer for an already-stored value.
+rather than fixed here because tightening `Get` changes what `server inspect` and the control plane
+answer for an already-stored value.
 
 **Level 2 being off by default is fail-closed**: no arbitrary environment variable is a credential
 unless the user asks. Even when on, `envValue` never resolves a variable starting with `AGENTHUB_`

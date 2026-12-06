@@ -4,7 +4,7 @@
 
 **一个 MCP server 只配一次。每个 AI 客户端都拿得到它——连同凭据，并且只带上你允许的那些工具。**
 
-Claude Code · Cursor · Codex · Zed · Open WebUI · 以及另外 7 种 —— 一个二进制，不需要账号，没有遥测
+Claude Code · Cursor · Codex · Zed · Open WebUI · 以及另外 10 种 —— 一个二进制，不需要账号，没有遥测
 
 [![CI](https://github.com/dinstein/agent-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/dinstein/agent-hub/actions/workflows/ci.yml)
 [![Go 1.26+](https://img.shields.io/badge/go-1.26%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
@@ -34,7 +34,7 @@ AgentHub 就是同时持有 server、凭据和规则的那一个本地进程，�
    Cursor ───────┤      ┌──────────────────┐         ├── github
    Codex ────────┼─────►│     AgentHub     │────────►┼── postgres
    Open WebUI ───┤      │  一份配置        │         ├── filesystem
-   … 另外 8 种 ──┘      │  一套凭据        │         └── …
+   … 另外 11 种 ─┘      │  一套凭据        │         └── …
                         │  一条治理管线    │
                         └──────────────────┘
 ```
@@ -137,7 +137,7 @@ mkdir -p ~/.claude/skills/agenthub && agenthub manual > ~/.claude/skills/agenthu
 | 发现 | `full` / `grouped` / `lazy`；五件套 meta-tool，紧凑签名文法，二段式 describe。意图变体已实现，但今天谁也到不了：没有任何一层去设置那个开关（[详情](docs/zh-CN/model.md)） |
 | 安全 | spawn guard（反走私）、`DialContext` 内筛查的 SSRF 双向谓词、分级为 read/write/destructive 的 agent token、协作式调用配额 |
 | 结果整形 | 分页、预算、`fetch_result` 缓存。TOON 投影编码已实现（never-larger 与数字保真两条构造性保证），但今天谁也到不了：没有任何 governance 键会选它（[详情](docs/subsystems/shaping.md)，英文） |
-| 客户端 | 12 种客户端的配置适配（Format 驱动）、skills 库/安装两层管理。skills-over-MCP 供给本身能用，但没有任何东西能打开它：`skillsOverMcp` 没有 `config` 键，只能手改 `governance.json`（[详情](docs/subsystems/skills.md)，英文） |
+| 客户端 | 15 种客户端的配置适配（Format 驱动）、skills 库/安装两层管理。skills-over-MCP 供给本身能用，但没有任何东西能打开它：`skillsOverMcp` 没有 `config` 键，只能手改 `governance.json`（[详情](docs/subsystems/skills.md)，英文） |
 | 运维 | `doctor` 体检、`calls` 背后加密且有硬边界的调用账本、把各进程归并成一条流的 `logs`、闭集词汇的 `events`、逐 server 报文抓取、全链路 X-Request-Id |
 
 ## 文档
@@ -151,7 +151,7 @@ mkdir -p ~/.claude/skills/agenthub && agenthub manual > ~/.claude/skills/agenthu
 | [docs/zh-CN/model.md](docs/zh-CN/model.md) | 一个客户端能够到什么，以及这是谁决定的 |
 | [docs/conventions.md](docs/conventions.md) | 冻结标识符、依赖约束、命名规则（英文） |
 | [docs/decisions/](docs/decisions/) | 一个已定的问题一个文件，以及什么会重新打开它（英文） |
-| [docs/status/windows.md](docs/status/windows.md) | Windows 现状：已实现什么、哪些还未验证、验收标准（英文） |
+| [docs/status/](docs/status/) | 平台与协议现状：Windows、OAuth 合规、MCP 2026-07-28（英文） |
 
 ## 平台
 

@@ -113,7 +113,7 @@ flowchart TD
         OAUTH["internal/oauthflow<br/>discovery, DCR, PKCE, refresh"]
         OALOG["internal/oauthlogin<br/>login as a pollable session"]
         SKL["internal/skills<br/>library + install tiers"]
-        CLNT["internal/clients<br/>12 client adapters"]
+        CLNT["internal/clients<br/>15 client adapters"]
         ACCESS["internal/calllog<br/>the call ledger"]
     end
     subgraph L1["foundation — zero business dependencies"]

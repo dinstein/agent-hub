@@ -104,7 +104,7 @@ flowchart TD
         OAUTH["internal/oauthflow<br/>discovery、DCR、PKCE、刷新"]
         OALOG["internal/oauthlogin<br/>可轮询的登录会话"]
         SKL["internal/skills<br/>技能库 + 安装层级"]
-        CLNT["internal/clients<br/>12 个客户端适配器"]
+        CLNT["internal/clients<br/>15 个客户端适配器"]
         ACCESS["internal/calllog<br/>调用账本"]
     end
     subgraph L1["地基 —— 零业务依赖"]

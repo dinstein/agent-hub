@@ -128,7 +128,7 @@ lazy 模式可以把 `call_tool` 拆成 `call_tool_read` / `call_tool_write` / `
 | 速率限制 | 是不是一个失控的循环在烧预算？ | `internal/ratelimit` |
 | netguard / spawnguard | 这个目的地、这个进程是不是无论谁问都拒绝？ | `internal/guard/*` |
 
-等级闸位于作用域闸之后，同属一条固定的闸链（见 [architecture.md](architecture.md) 的"一次调用穿过什么"）。
+等级闸位于作用域闸之后，同属一条固定的闸链（见 [architecture.md#一次调用穿过什么](architecture.md#一次调用穿过什么)）。
 两道闸都只依据配置做判断，都向关闭方向失败。
 
 ## 这个模型没有的东西
