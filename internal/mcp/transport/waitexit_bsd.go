@@ -7,6 +7,9 @@ import (
 	"syscall"
 )
 
+// exitObservable: waitExit works here.
+const exitObservable = true
+
 // waitExit blocks until the child pid has exited, leaving it unreaped. A
 // kqueue EVFILT_PROC/NOTE_EXIT event observes the exit without consuming
 // it, so the child stays a zombie and its pid — and the process-group id it

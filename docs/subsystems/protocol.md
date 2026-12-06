@@ -332,8 +332,11 @@ SIGKILL rather than a polite signal: the leader is gone, so nothing is left to s
 a grace period would charge every exit. A zombie's pid cannot be reused, nor can the group id equal to
 it, so `-pid` names this group exactly while the leader is unreaped. The sweep marks the tree gone
 before the reap starts, and every signal checks that mark under the same lock, so no signal reaches a
-group id after it is freed. Where the exit cannot be observed without reaping, nothing is swept and the
-kill path stays as it is. On Windows the job handle names the tree, so there is no reuse to guard, and
+group id after it is freed. Where the exit cannot be observed without reaping (waitExit unsupported or
+failing), nothing is swept, but the tree is still marked gone before the reap. From then on the kill path
+signals the direct child alone, through `os.Process`, which refuses to signal a reaped pid. A live
+leader can still be killed, and a descendant of a voluntarily exited leader survives. Refusing the group
+is the safe side of that trade. On Windows the job handle names the tree, so there is no reuse to guard, and
 closing it kills the rest.
 
 **The docker spawner kills the docker CLI alone and bounds `Close` at `dockerCloseBound = 11s`.** The
