@@ -44,6 +44,11 @@ type FrameCounters struct {
 // frameQueueDepth bounds the pending frame queue. It is generous enough to
 // ride out a disk hiccup during a burst and small enough that a wedged disk
 // costs bounded memory rather than the process.
+//
+// The queue is about 2.3MB of slots, which is why it is made on the first
+// frame rather than at Open: tracing is off by default, and a store that never
+// sees a frame — the ordinary case, and one store per gateway process — paid
+// for the queue and its goroutine anyway.
 const frameQueueDepth = 4096
 
 // frameJob is one queued frame, or — with a nil event kind and a non-nil ack
@@ -55,16 +60,20 @@ type frameJob struct {
 }
 
 // frames is the per-store frame pipeline: one goroutine, one queue, one file
-// per UTC day.
+// per UTC day. The queue and the goroutine start with the first frame.
 type frames struct {
 	store *Store
-	ch    chan frameJob
-	done  chan struct{}
+	// ch and done are nil until the first frame starts the pipeline, and
+	// stay nil if the store closes first.
+	ch   chan frameJob
+	done chan struct{}
+	// started lets every frame after the first skip the write lock.
+	started atomic.Bool
 
-	// chMu guards the channel's OPEN/closed state and every send. It is
-	// separate from mu on purpose: sync() blocks on a full queue while
-	// holding it, and the writer goroutine — which takes mu for its file —
-	// must never need this one to make progress, or a full queue would
+	// chMu guards the channel's OPEN/closed state, its creation, and every
+	// send. It is separate from mu on purpose: sync() blocks on a full queue
+	// while holding it, and the writer goroutine — which takes mu for its
+	// file — must never need this one to make progress, or a full queue would
 	// deadlock the drain that empties it.
 	chMu   sync.RWMutex
 	closed bool
@@ -89,9 +98,24 @@ type frames struct {
 }
 
 func newFrames(s *Store) *frames {
-	f := &frames{store: s, ch: make(chan frameJob, frameQueueDepth), done: make(chan struct{})}
-	go f.run()
-	return f
+	return &frames{store: s}
+}
+
+// start makes the queue and its goroutine, once, unless the store has closed.
+// Only the first frame takes the write lock; started keeps the rest on the
+// read-locked path, so a running pipeline costs a caller what it always did.
+func (f *frames) start() {
+	if f.started.Load() {
+		return
+	}
+	f.chMu.Lock()
+	defer f.chMu.Unlock()
+	if f.closed || f.ch != nil {
+		return
+	}
+	f.ch, f.done = make(chan frameJob, frameQueueDepth), make(chan struct{})
+	go f.run(f.ch, f.done)
+	f.started.Store(true)
 }
 
 // AppendFrame queues one frame. It NEVER blocks and never returns an error:
@@ -110,12 +134,15 @@ func (s *Store) AppendFrame(e Event, body []byte, capture bool) {
 		body = nil
 	}
 	f := s.frames
+	f.start()
 	// The closed check and the send are under one read lock, so a frame
 	// arriving during shutdown cannot reach a closed channel. The send is
-	// non-blocking, so this never costs a call any latency.
+	// non-blocking, so this never costs a call any latency. A store that
+	// closed before its first frame has no channel, and drops like a closed
+	// one.
 	f.chMu.RLock()
 	defer f.chMu.RUnlock()
-	if f.closed {
+	if f.closed || f.ch == nil {
 		f.dropped.Add(1)
 		return
 	}
@@ -139,9 +166,9 @@ func (s *Store) FrameCounters() FrameCounters {
 
 // run drains the queue. One goroutine, so frames from this process reach the
 // file in the order they happened.
-func (f *frames) run() {
-	defer close(f.done)
-	for job := range f.ch {
+func (f *frames) run(ch <-chan frameJob, done chan<- struct{}) {
+	defer close(done)
+	for job := range ch {
 		if job.ack != nil {
 			close(job.ack)
 			continue
@@ -235,13 +262,19 @@ func (f *frames) close() error {
 		return nil
 	}
 	f.closed = true
-	close(f.ch)
+	done := f.done
+	if f.ch != nil {
+		close(f.ch)
+	}
 	f.chMu.Unlock()
-	select {
-	case <-f.done:
-	case <-time.After(2 * time.Second):
-		// A wedged disk must not hold a shutting-down gateway open. What is
-		// still queued is lost, which is the same trade every frame makes.
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			// A wedged disk must not hold a shutting-down gateway open. What
+			// is still queued is lost, which is the same trade every frame
+			// makes.
+		}
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -260,16 +293,17 @@ func (f *frames) sync() {
 		return
 	}
 	f.chMu.RLock()
-	if f.closed {
+	if f.closed || f.ch == nil {
+		// Closed, or never started: either way nothing is queued.
 		f.chMu.RUnlock()
 		return
 	}
-	ack := make(chan struct{})
+	ack, done := make(chan struct{}), f.done
 	f.ch <- frameJob{ack: ack} // blocks until the drain makes room
 	f.chMu.RUnlock()
 	select {
 	case <-ack:
-	case <-f.done:
+	case <-done:
 	}
 }
 

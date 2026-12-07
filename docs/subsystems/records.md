@@ -251,6 +251,9 @@ whether a call ran.
   dropped. A trace is an instrument, and an instrument must never take down the thing it measures. The
   tallies are atomics and `frames.mu` guards the file alone — anything a caller touches belongs off
   that mutex, which `writerFor` holds across `EnsureDir` and `OpenFile`.
+- **The frame queue exists only once a frame does.** Its 4096 slots are about 2.3MB, and tracing is off
+  by default, so `Open` makes neither the queue nor its writer goroutine; the first `AppendFrame` does.
+  A store that closes first never makes them, and a frame reaching it is dropped and counted.
 - **A frame's SIZE is recorded even when its body is not.** A line omitting the size too would make a
   large frame and a missing one read the same.
 - **Metadata is bounded; payload is encrypted.** Full arguments never enter `slog`, a support bundle or
