@@ -21,6 +21,7 @@ a reader cannot trust to be complete.
 | [0009](0009-savings-ledger-removed.md) | the savings ledger was removed | active |
 | [0010](0010-a-shell-installer-and-nothing-in-the-binary.md) | a shell installer, nothing in the binary | active |
 | [0011](0011-a-call-that-cannot-be-recorded-still-runs.md) | a call that cannot be recorded still runs | active |
+| [0012](0012-land-by-fast-forward.md) | land by fast-forward, never a merge button | active |
 
 ## Historical ruling ids
 
