@@ -279,6 +279,14 @@ whether a call ran.
 - **Integrity has a stated boundary.** HMAC-SHA256 per metadata event and AEAD binding per payload
   entry detect edits, corruption and reference substitution. They cannot prove an attacker deleted a
   whole day; that needs an immutable anchor outside this directory.
+- **A replaced store closes when its last call finishes.** A calls-policy change that touches storage
+  opens a new store; the gateway counts the in-flight spans holding each one and closes a replaced
+  store as soon as none do — at once when nothing is in flight. The count is taken in the same critical
+  section that reads the current store, so no call can be handed a store that is about to close. The
+  failure direction is toward keeping a store open: a span that never finishes pins its store until the
+  gateway exits, because closing it early would cost the one record that says how the call ended.
+  Frames are not counted; they follow the sink, which moves first, and a frame racing the move into a
+  closed store is dropped and counted like any other.
 - **Key rotation never orphans retained history.** The current key id is public governance metadata,
   each 32-byte key is stored under an immutable key-id vault ref, and rotation writes the new ref
   before switching governance.
