@@ -7,11 +7,32 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/dinstein/agent-hub/internal/logx"
 	"github.com/dinstein/agent-hub/internal/mcp"
 )
+
+// lockedBuffer is a log sink the test can read while the gateway still
+// writes to it: downstream connects log from their own goroutines, and a bare
+// bytes.Buffer read under them is a data race.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
 
 // TestGatewayLogCarriesThePID is the regression test for a log file that
 // could not say who wrote it. Every `agenthub connect --client <id>` of one
@@ -20,7 +41,7 @@ import (
 // impossible things.
 func TestGatewayLogCarriesThePID(t *testing.T) {
 	t.Parallel()
-	var buf bytes.Buffer
+	var buf lockedBuffer
 	log := slog.New(slog.NewJSONHandler(&buf, nil))
 
 	resolver := testResolver(t.TempDir())
@@ -71,7 +92,7 @@ func TestGatewayLogCarriesThePID(t *testing.T) {
 // decoded map cannot see the bug at all.
 func TestGatewayLogNeverRepeatsTheClientKey(t *testing.T) {
 	t.Parallel()
-	var buf bytes.Buffer
+	var buf lockedBuffer
 	log := slog.New(slog.NewJSONHandler(&buf, nil))
 
 	resolver := testResolver(t.TempDir())
