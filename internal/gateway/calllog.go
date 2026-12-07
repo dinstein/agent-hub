@@ -23,8 +23,30 @@ const ledgerTextBound = 1024
 
 // ledgerManager owns the gateway's current ledger store and the in-flight
 // spans keyed by upstream request id. Reconfiguration never closes the old
-// store immediately: a call that began under that policy must finish into
-// the same ledger even if audit is disabled or rotated while it runs.
+// store while a span still holds it: a call that began under that policy
+// must finish into the same ledger even if audit is disabled or rotated while
+// it runs.
+//
+// It closes it as soon as nothing does. Every span holds a reference on its
+// store, taken under mu in the same critical section that reads m.store, so
+// a swap can never see zero references on a store a call is about to write
+// to. A store swapped out with no references is closed by swap; one swapped
+// out with references waits in retired and is closed by the release that
+// drops the last of them. Before this, retired was only emptied at gateway
+// exit, and every calls-policy change leaked a store — two descriptors, a
+// goroutine and its frame queue — for the life of the process.
+//
+// Failure direction: toward keeping a store open. A span that never finishes
+// (a request the client never gets an answer to) pins its store until the
+// gateway exits, which is the old behaviour for that one store and costs
+// nothing else. The other direction — closing a store a span still writes
+// to — would turn the span's finish record into ErrClosed, losing the one
+// line that says how the call ended.
+//
+// Frames are deliberately NOT counted. They follow the sink, which swap moves
+// to the new store before the old one can close, and a frame that races the
+// move into a store that has just closed is dropped and counted by the
+// store's frame half: the fail-open trade every frame already makes.
 type ledgerManager struct {
 	mu     sync.Mutex
 	policy registry.ResolvedCallsPolicy
@@ -34,8 +56,12 @@ type ledgerManager struct {
 	// it to decide anything: it stopped being able to refuse a call when the
 	// ledger stopped having a permission role.
 	unavailable error
-	retired     []*calllog.Store
-	spans       map[string]*ledgerSpan
+	// refs counts the spans (and the ledgerBegin in progress) holding each
+	// store. A store is absent rather than zero once nothing holds it.
+	refs map[*calllog.Store]int
+	// retired holds stores swapped out while a span still held them.
+	retired map[*calllog.Store]struct{}
+	spans   map[string]*ledgerSpan
 }
 
 type ledgerSpan struct {
@@ -51,7 +77,11 @@ type ledgerSpan struct {
 }
 
 func newLedgerManager() *ledgerManager {
-	return &ledgerManager{spans: map[string]*ledgerSpan{}}
+	return &ledgerManager{
+		refs:    map[*calllog.Store]int{},
+		retired: map[*calllog.Store]struct{}{},
+		spans:   map[string]*ledgerSpan{},
+	}
 }
 
 func validateCallsPolicy(p registry.ResolvedCallsPolicy) error {
@@ -224,33 +254,110 @@ func zeroBytes(b []byte) {
 }
 
 func (g *gateway) swapStore(p registry.ResolvedCallsPolicy, store *calllog.Store, unavailable error) {
-	g.audit.swap(p, store, unavailable)
 	// The frame switches follow the store, so a policy change cannot leave a
 	// server writing frames into a ledger nobody reads. capture follows the
 	// evidence tier: without a key there is nothing to seal a body with.
+	//
+	// The sink moves BEFORE the old store can close, so the only frames that
+	// reach a closed store are the ones already past the switch, and those
+	// are dropped and counted rather than written anywhere.
 	var sink downstream.FrameSink
 	if store != nil {
 		sink = store
 	}
 	g.traces.setSink(sink, store.HasKey() && p.Enabled)
+	if old := g.audit.swap(p, store, unavailable); old != nil {
+		g.closeRetiredStore(old)
+	}
 }
 
-func (m *ledgerManager) swap(p registry.ResolvedCallsPolicy, store *calllog.Store, unavailable error) {
-	m.mu.Lock()
-	if m.store != nil && m.store != store {
-		m.retired = append(m.retired, m.store)
+// closeRetiredStore closes a store nothing holds any more. Its error is
+// logged and goes no further: the store was already out of service, and the
+// gateway keeps serving whether or not its last fsync succeeded.
+func (g *gateway) closeRetiredStore(store *calllog.Store) {
+	if err := store.Close(); err != nil {
+		g.log.Error("retired ledger store did not close cleanly", "error", err)
 	}
+}
+
+// swap installs a new current store. It returns the store it replaced when
+// nothing holds that one, for the caller to close outside the lock; a store a
+// span still holds is retired, and the span's release closes it.
+func (m *ledgerManager) swap(p registry.ResolvedCallsPolicy, store *calllog.Store, unavailable error) *calllog.Store {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	old := m.store
 	m.policy, m.store, m.unavailable = p, store, unavailable
-	m.mu.Unlock()
+	if old == nil || old == store {
+		return nil
+	}
+	if m.refs[old] > 0 {
+		m.retired[old] = struct{}{}
+		return nil
+	}
+	return old
+}
+
+// acquire returns the current policy and store with a reference taken on the
+// store. The read and the reference are one critical section, which is what
+// makes the store safe to write to after mu is released. A nil store takes no
+// reference.
+func (m *ledgerManager) acquire() (registry.ResolvedCallsPolicy, *calllog.Store) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.store != nil {
+		m.refs[m.store]++
+	}
+	return m.policy, m.store
+}
+
+// release drops one reference. It returns the store when that was the last
+// reference to a retired store, for the caller to close outside the lock.
+func (m *ledgerManager) release(store *calllog.Store) *calllog.Store {
+	if store == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n, ok := m.refs[store]
+	if !ok {
+		// close() has already taken every store; there is nothing to count.
+		return nil
+	}
+	if n > 1 {
+		m.refs[store] = n - 1
+		return nil
+	}
+	delete(m.refs, store)
+	if _, retired := m.retired[store]; !retired {
+		return nil
+	}
+	delete(m.retired, store)
+	return store
+}
+
+// releaseStore drops a span's reference and closes the store if that was the
+// last thing holding a retired one.
+func (g *gateway) releaseStore(store *calllog.Store) {
+	if old := g.audit.release(store); old != nil {
+		g.closeRetiredStore(old)
+	}
 }
 
 func (m *ledgerManager) close() error {
 	m.mu.Lock()
-	stores := append([]*calllog.Store(nil), m.retired...)
+	stores := make([]*calllog.Store, 0, len(m.retired)+1)
+	for store := range m.retired {
+		stores = append(stores, store)
+	}
 	if m.store != nil {
 		stores = append(stores, m.store)
 	}
-	m.retired, m.store = nil, nil
+	m.retired, m.store = map[*calllog.Store]struct{}{}, nil
+	// A span still in flight now writes into a closed store and gets
+	// ErrClosed, as it did before references existed; its release finds no
+	// count and does nothing.
+	m.refs = map[*calllog.Store]int{}
 	m.mu.Unlock()
 	var errs []error
 	for _, store := range stores {
@@ -278,12 +385,18 @@ func (g *gateway) ledgerBegin(req *mcp.Request) {
 	if m == nil {
 		return
 	}
-	m.mu.Lock()
-	p, store := m.policy, m.store
-	m.mu.Unlock()
+	p, store := m.acquire()
 	if store == nil {
 		return
 	}
+	// The reference passes to the span on success; every early return
+	// below gives it back.
+	registered := false
+	defer func() {
+		if !registered {
+			g.releaseStore(store)
+		}
+	}()
 	callID, err := calllog.NewCallID()
 	if err != nil {
 		g.ledgerDropped("call id", req.Method, err)
@@ -312,8 +425,15 @@ func (g *gateway) ledgerBegin(req *mcp.Request) {
 	}
 	span := &ledgerSpan{store: store, policy: p, started: started, common: common}
 	m.mu.Lock()
+	displaced := m.spans[req.ID.Key()]
 	m.spans[req.ID.Key()] = span
 	m.mu.Unlock()
+	registered = true
+	if displaced != nil {
+		// A reused request id replaces the span it collides with, which can
+		// never finish now; its reference goes with it.
+		g.releaseStore(displaced.store)
+	}
 }
 
 // ledgerDropped reports one record the ledger could not take. It is the whole
@@ -430,6 +550,7 @@ func (g *gateway) ledgerFinishResponse(res *mcp.Response) error {
 	if span == nil {
 		return nil
 	}
+	defer g.releaseStore(span.store)
 	return span.finishResponse(res)
 }
 
@@ -446,6 +567,7 @@ func (g *gateway) ledgerFinishCancelled(id mcp.ID) {
 	if span == nil {
 		return
 	}
+	defer g.releaseStore(span.store)
 	e := span.finished("cancelled", nil)
 	if err := span.store.Append(e); err != nil {
 		g.log.Error("audit cancellation record failed", "call_id", span.common.CallID, "error", err)
