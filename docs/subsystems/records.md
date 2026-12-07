@@ -286,7 +286,11 @@ whether a call ran.
   opens a new store; the gateway counts the in-flight spans holding each one and closes a replaced
   store as soon as none do — at once when nothing is in flight. The count is taken in the same critical
   section that reads the current store, so no call can be handed a store that is about to close. The
-  failure direction is toward keeping a store open: a span that never finishes pins its store until the
+  close runs on a goroutine of its own, never on the caller's stack: the last span releases its store
+  before `reply` writes the response, and `Store.Close` drains frames and fsyncs, so a slow disk under a
+  ledger nobody uses would otherwise hold back a finished call or a governance reload. Gateway shutdown
+  waits for those closes as it waits for the current store's, so exit can be late on a wedged disk but
+  never leaves a retired store unsynced. The failure direction is toward keeping a store open: a span that never finishes pins its store until the
   gateway exits, because closing it early would cost the one record that says how the call ended.
   Frames are not counted; they follow the sink, which moves first, and a frame racing the move into a
   closed store is dropped and counted like any other.

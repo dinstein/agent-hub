@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,6 +37,15 @@ const ledgerTextBound = 1024
 // exit, and every calls-policy change leaked a store — two descriptors, a
 // goroutine and its frame queue — for the life of the process.
 //
+// "Closed by" means handed to a goroutine that closes it, never closed on the
+// caller's stack. Store.Close drains the frame queue and fsyncs every open
+// file, and the two callers are the last span's finish — which runs before
+// reply writes the response upstream — and a governance reload. Neither may
+// wait on a slow disk under a store nobody uses any more: the call has
+// already run and its finish is already written. close() waits for every
+// such goroutine, so a store handed off is closed before the gateway's exit
+// returns, exactly as the current store is.
+//
 // Failure direction: toward keeping a store open. A span that never finishes
 // (a request the client never gets an answer to) pins its store until the
 // gateway exits, which is the old behaviour for that one store and costs
@@ -62,6 +72,16 @@ type ledgerManager struct {
 	// retired holds stores swapped out while a span still held them.
 	retired map[*calllog.Store]struct{}
 	spans   map[string]*ledgerSpan
+
+	log *slog.Logger
+	// closeStore closes a retired store off the caller's path. It is
+	// (*calllog.Store).Close; tests replace it, under mu, to make a close
+	// block.
+	closeStore func(*calllog.Store) error
+	// closing counts the retired-store closes in progress; close() waits
+	// for it. shut is set by close() under mu, after which nothing is added.
+	closing sync.WaitGroup
+	shut    bool
 }
 
 type ledgerSpan struct {
@@ -76,11 +96,16 @@ type ledgerSpan struct {
 	code     string
 }
 
-func newLedgerManager() *ledgerManager {
+func newLedgerManager(log *slog.Logger) *ledgerManager {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
 	return &ledgerManager{
-		refs:    map[*calllog.Store]int{},
-		retired: map[*calllog.Store]struct{}{},
-		spans:   map[string]*ledgerSpan{},
+		refs:       map[*calllog.Store]int{},
+		retired:    map[*calllog.Store]struct{}{},
+		spans:      map[string]*ledgerSpan{},
+		log:        log,
+		closeStore: (*calllog.Store).Close,
 	}
 }
 
@@ -266,36 +291,48 @@ func (g *gateway) swapStore(p registry.ResolvedCallsPolicy, store *calllog.Store
 		sink = store
 	}
 	g.traces.setSink(sink, store.HasKey() && p.Enabled)
-	if old := g.audit.swap(p, store, unavailable); old != nil {
-		g.closeRetiredStore(old)
-	}
+	g.audit.swap(p, store, unavailable)
 }
 
-// closeRetiredStore closes a store nothing holds any more. Its error is
-// logged and goes no further: the store was already out of service, and the
-// gateway keeps serving whether or not its last fsync succeeded.
-func (g *gateway) closeRetiredStore(store *calllog.Store) {
-	if err := store.Close(); err != nil {
-		g.log.Error("retired ledger store did not close cleanly", "error", err)
+// retireLocked hands a store nothing holds any more to a goroutine that
+// closes it. Its error is logged and goes no further: the store was already
+// out of service, and the gateway keeps serving whether or not its last fsync
+// succeeded. Called with mu held.
+//
+// After close() has run nothing waits for the goroutine; that can only be a
+// swap racing the gateway's own shutdown, and the process exit that follows
+// releases the descriptors either way.
+func (m *ledgerManager) retireLocked(store *calllog.Store) {
+	closeStore, counted := m.closeStore, !m.shut
+	if counted {
+		m.closing.Add(1)
 	}
+	go func() {
+		if counted {
+			defer m.closing.Done()
+		}
+		if err := closeStore(store); err != nil {
+			m.log.Error("retired ledger store did not close cleanly", "error", err)
+		}
+	}()
 }
 
-// swap installs a new current store. It returns the store it replaced when
-// nothing holds that one, for the caller to close outside the lock; a store a
-// span still holds is retired, and the span's release closes it.
-func (m *ledgerManager) swap(p registry.ResolvedCallsPolicy, store *calllog.Store, unavailable error) *calllog.Store {
+// swap installs a new current store. The store it replaced is closed in the
+// background when nothing holds it; a store a span still holds is retired,
+// and the span's release closes it.
+func (m *ledgerManager) swap(p registry.ResolvedCallsPolicy, store *calllog.Store, unavailable error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	old := m.store
 	m.policy, m.store, m.unavailable = p, store, unavailable
 	if old == nil || old == store {
-		return nil
+		return
 	}
 	if m.refs[old] > 0 {
 		m.retired[old] = struct{}{}
-		return nil
+		return
 	}
-	return old
+	m.retireLocked(old)
 }
 
 // acquire returns the current policy and store with a reference taken on the
@@ -311,38 +348,33 @@ func (m *ledgerManager) acquire() (registry.ResolvedCallsPolicy, *calllog.Store)
 	return m.policy, m.store
 }
 
-// release drops one reference. It returns the store when that was the last
-// reference to a retired store, for the caller to close outside the lock.
-func (m *ledgerManager) release(store *calllog.Store) *calllog.Store {
+// release drops one reference. When that was the last reference to a
+// retired store, the store is closed in the background.
+func (m *ledgerManager) release(store *calllog.Store) {
 	if store == nil {
-		return nil
+		return
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	n, ok := m.refs[store]
 	if !ok {
 		// close() has already taken every store; there is nothing to count.
-		return nil
+		return
 	}
 	if n > 1 {
 		m.refs[store] = n - 1
-		return nil
+		return
 	}
 	delete(m.refs, store)
 	if _, retired := m.retired[store]; !retired {
-		return nil
+		return
 	}
 	delete(m.retired, store)
-	return store
+	m.retireLocked(store)
 }
 
-// releaseStore drops a span's reference and closes the store if that was the
-// last thing holding a retired one.
-func (g *gateway) releaseStore(store *calllog.Store) {
-	if old := g.audit.release(store); old != nil {
-		g.closeRetiredStore(old)
-	}
-}
+// releaseStore drops a span's reference; see release.
+func (g *gateway) releaseStore(store *calllog.Store) { g.audit.release(store) }
 
 func (m *ledgerManager) close() error {
 	m.mu.Lock()
@@ -358,6 +390,7 @@ func (m *ledgerManager) close() error {
 	// ErrClosed, as it did before references existed; its release finds no
 	// count and does nothing.
 	m.refs = map[*calllog.Store]int{}
+	m.shut = true
 	m.mu.Unlock()
 	var errs []error
 	for _, store := range stores {
@@ -365,6 +398,11 @@ func (m *ledgerManager) close() error {
 			errs = append(errs, err)
 		}
 	}
+	// Then the closes already handed off. Exit waits for them as it waits
+	// for the stores above: the failure direction is a late exit on a wedged
+	// disk, never a retired store's last records left unsynced. Their errors
+	// were logged where they happened.
+	m.closing.Wait()
 	return errors.Join(errs...)
 }
 

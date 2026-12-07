@@ -437,7 +437,7 @@ func newGateway(cfg Config) (*gateway, error) {
 		inflight:    make(map[string]context.CancelFunc),
 		pendingRPC:  make(map[string]chan *mcp.Response),
 	}
-	g.audit = newLedgerManager()
+	g.audit = newLedgerManager(log)
 	g.roots = &clientRoots{g: g}
 	// Before the pool: poolOptions closes over downstreamDeps, which reads
 	// g.traces to build FramesFor.
